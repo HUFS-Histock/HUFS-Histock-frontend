@@ -7,12 +7,16 @@ import type {
 } from "../../lib/api";
 import type { Indicator } from "./indicators";
 import { AnalysisPanel } from "./AnalysisPanel";
+import { methodLabel } from "./methods";
+import { useSecondsLeft } from "../../lib/useSecondsLeft";
 
 type Props = {
   health: Health | null;
   methods: Methods | null;
   busy: boolean;
   error: string;
+  /** Retry-After에 따른 재시도 가능 시각(밀리초). */
+  retryUntil: number | null;
   result: Analysis | null;
   date: string;
   method: string;
@@ -34,6 +38,7 @@ export function AnalysisSection({
   methods,
   busy,
   error,
+  retryUntil,
   result,
   date,
   method,
@@ -49,6 +54,7 @@ export function AnalysisSection({
   onHover,
   onSelect,
 }: Props) {
+  const wait = useSecondsLeft(error ? retryUntil : null);
   return (
     <section
       className="analysis-section"
@@ -74,6 +80,7 @@ export function AnalysisSection({
           기준일{" "}
           <input
             aria-label="분석 기준일"
+            aria-describedby="analysis-date-range"
             type="date"
             required
             min={health?.date_start}
@@ -93,13 +100,7 @@ export function AnalysisSection({
           >
             {Object.keys(methods?.methods ?? { hybrid: "" }).map((key) => (
               <option key={key} value={key}>
-                {(
-                  {
-                    hybrid: "하이브리드",
-                    e7_cnn: "CNN 패턴",
-                    summary: "통계 요약",
-                  } as Record<string, string>
-                )[key] ?? key}
+                {methodLabel(key)}
               </option>
             ))}
           </select>
@@ -107,12 +108,13 @@ export function AnalysisSection({
         <button
           className="active"
           type="submit"
-          disabled={busy || !health || health.status !== "ok"}
+          disabled={busy || wait > 0 || !health || health.status !== "ok"}
         >
           {busy ? "분석 중…" : "분석하기"}
         </button>
-        <span className="source-label">
+        <span className="source-label" id="analysis-date-range">
           {source === "snapshot" ? "저장된 예시 분석" : "백엔드 API 분석"}
+          {health?.status === "ok" && ` · 분석 가능 ${health.date_start} ~ ${health.date_end}(최신)`}
         </span>
         {snapshot && source !== "snapshot" && (
           <button type="button" className="text-button" onClick={onUseSnapshot}>
@@ -141,8 +143,14 @@ export function AnalysisSection({
       {error && (
         <div role="alert" className="error">
           <p>{error}</p>
-          <button onClick={() => onSearch(date || undefined, method)}>
-            다시 시도
+          {/* 대기 중에도 포커스는 유지되도록 disabled 대신 aria-disabled를 쓴다. 남은 시간은 버튼 안에만 표시(알림 반복 방지). */}
+          <button
+            aria-disabled={wait > 0 || undefined}
+            onClick={() => {
+              if (wait === 0) onSearch(date || undefined, method);
+            }}
+          >
+            {wait > 0 ? `다시 시도 (${wait}초 후)` : "다시 시도"}
           </button>
         </div>
       )}
@@ -156,7 +164,7 @@ export function AnalysisSection({
           )}
           <div className="result-caption">
             분석 결과 기준일 <b>{result.query.date}</b> ·{" "}
-            {result.method === "hybrid" ? "하이브리드" : result.method}
+            {methodLabel(result.method)}
           </div>
           <AnalysisPanel
             result={result}

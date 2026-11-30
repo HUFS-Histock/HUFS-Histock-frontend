@@ -4,14 +4,42 @@ export type Outcome = {
   fwd_max_drawdown_20d: number | null;
   crash: boolean | null;
 };
+/** cases[].explain.features 한 행: 현재·과거 지표 값과 표준화 차이(AI 설명 규칙). */
+export type Feature = {
+  key: string;
+  label: string;
+  query: number | null;
+  case: number | null;
+  /** |현재 − 과거| ÷ 질의일까지의 지표 표준편차. 기준 표준편차가 없으면 null. */
+  diff_sd: number | null;
+  text: string | null;
+};
 export type Case = Outcome & {
   date: string;
   similarity: number;
   path: number[] | null;
   summary: string | null;
+  /** 이하 설명용 선택 필드: 누락·null·형식 오류면 null(빈 배열)이고 핵심 분석은 유지된다. */
+  vix: number | null;
+  realized_vol_20d: number | null;
+  /** explain.similarity_stats: B2 통계 요약 코사인 유사도(−1~1). */
+  similarity_stats: number | null;
+  /** explain.similarity_pattern: E7 CNN 패턴 코사인 유사도(−1~1). */
+  similarity_pattern: number | null;
+  features: Feature[] | null;
+  similar: string[];
+  different: string[];
 };
 export type Analysis = {
-  query: { date: string; requested: string; path: number[] | null };
+  query: {
+    date: string;
+    requested: string;
+    path: number[] | null;
+    /** 질의일 VIX 종가(지수). */
+    vix: number | null;
+    /** 질의일까지 최근 20거래일 실현 변동성(연율화 소수). */
+    realized_vol_20d: number | null;
+  };
   method: string;
   method_desc: string;
   cases: Case[];
@@ -22,6 +50,12 @@ export type Analysis = {
     fwd_vol_20d_cases: number | null;
     crash_prob: number | null;
     crash_prob_base_rate: number | null;
+    /** HAR-X 급락 확률. 학습 이력이 부족한 초기 날짜에는 null. */
+    crash_prob_harx: number | null;
+    /** 유사 사례(이웃) 기반 급락 확률. */
+    crash_prob_cases: number | null;
+    /** AI가 보고한 결합 방식 문자열(예: "0.75·HAR-X + 0.25·사례"). */
+    crash_prob_model: string | null;
     fwd_return_20d_quantiles: {
       p10: number | null;
       p50: number | null;
@@ -55,6 +89,50 @@ export type Snapshot = {
   source: string;
   dataDate: string;
 };
+/** 백엔드 시세 API(`/api/v1/prices`) 응답. AI 분석 응답과 별개의 일봉 OHLCV다. */
+export type PriceSeries = {
+  symbol: string;
+  currency: string;
+  interval: string;
+  /** 제공자 식별자(예: tiingo). */
+  source: string;
+  /** 화면에 보여 줄 제공자 이름. */
+  sourceName: string;
+  /** 가격 조정 방식(예: split_dividend). */
+  adjustment: string;
+  adjustmentNote: string;
+  /** 제공자 데이터의 마지막 거래일. AI 분석 기준일과 다를 수 있다. */
+  dataDate: string;
+  start: string;
+  end: string;
+  /** start 이전에 실제로 덧붙은 선행 거래일 수. */
+  lookback: number;
+  /** 백엔드가 제공자에서 데이터를 받은 시각(ISO 8601). */
+  fetchedAt: string;
+  /** true면 제공자 갱신에 실패해 fetchedAt 시각의 이전 데이터를 받은 것. */
+  stale: boolean;
+  candles: Candle[];
+};
+/** 백엔드 오류 응답의 HTTP 상태와 code를 함께 전달한다(메시지는 기존과 같다). */
+export class ApiError extends Error {
+  readonly status: number | null;
+  readonly code: string | null;
+  /** 서버가 Retry-After(초)로 알려 준 재시도 대기 시간. 없으면 null. */
+  readonly retryAfter: number | null;
+  constructor(message: string, status: number | null = null, code: string | null = null, retryAfter: number | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+/** Retry-After 헤더(초 단위 정수)만 받는다. 1초~1시간 밖이거나 날짜 형식이면 무시한다. */
+export function retryAfterSeconds(value: string | null): number | null {
+  if (!value || !/^\d{1,4}$/.test(value.trim())) return null;
+  const seconds = Number(value.trim());
+  return seconds >= 1 && seconds <= 3600 ? seconds : null;
+}
 
 const invalid = () =>
   new Error("서버 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.");
@@ -103,6 +181,44 @@ function path(value: unknown): number[] | null {
     return n;
   });
 }
+// 설명용 선택 필드는 실패 범위를 그 필드로 격리한다: 누락·null·형식 오류·범위 밖 값은 null로 두고
+// (화면에는 "미제공"), 핵심 분석 필드의 엄격한 검증과 오류 처리는 그대로 유지한다.
+function optionalNumber(value: unknown, min = -Infinity, max = Infinity): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : null;
+}
+function optionalText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+const COSINE_MIN = -1 - 1e-6,
+  COSINE_MAX = 1 + 1e-6;
+function textList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === "string")
+    : [];
+}
+function features(value: unknown): Feature[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows = value.flatMap((item): Feature[] => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const f = item as Record<string, unknown>;
+    const key = optionalText(f.key),
+      label = optionalText(f.label);
+    if (!key || !label) return [];
+    return [
+      {
+        key,
+        label,
+        query: optionalNumber(f.query),
+        case: optionalNumber(f.case),
+        diff_sd: optionalNumber(f.diff_sd, 0),
+        text: optionalText(f.text),
+      },
+    ];
+  });
+  return rows.length ? rows : null;
+}
 function outcome(value: unknown): Outcome {
   const v = object(value);
   return {
@@ -133,6 +249,21 @@ export function parseAnalysis(value: unknown): Analysis {
       path: path(explanation?.path),
       summary:
         explanation?.summary == null ? null : string(explanation.summary),
+      vix: optionalNumber(c.vix, 0),
+      realized_vol_20d: optionalNumber(c.realized_vol_20d, 0),
+      similarity_stats: optionalNumber(
+        explanation?.similarity_stats,
+        COSINE_MIN,
+        COSINE_MAX,
+      ),
+      similarity_pattern: optionalNumber(
+        explanation?.similarity_pattern,
+        COSINE_MIN,
+        COSINE_MAX,
+      ),
+      features: features(explanation?.features),
+      similar: textList(explanation?.similar),
+      different: textList(explanation?.different),
     };
   });
   if (new Set(cases.map((c) => c.date)).size !== cases.length) throw invalid();
@@ -146,6 +277,8 @@ export function parseAnalysis(value: unknown): Analysis {
       date: queryDate,
       requested: date(q.requested),
       path: path(q.path),
+      vix: optionalNumber(q.vix, 0),
+      realized_vol_20d: optionalNumber(q.realized_vol_20d, 0),
     },
     method: string(v.method),
     method_desc: string(v.method_desc),
@@ -158,6 +291,9 @@ export function parseAnalysis(value: unknown): Analysis {
       fwd_vol_20d_cases: nullable(r.fwd_vol_20d_cases),
       crash_prob: probability(r.crash_prob),
       crash_prob_base_rate: probability(r.crash_prob_base_rate),
+      crash_prob_harx: optionalNumber(r.crash_prob_harx, 0, 1),
+      crash_prob_cases: optionalNumber(r.crash_prob_cases, 0, 1),
+      crash_prob_model: optionalText(r.crash_prob_model),
       fwd_return_20d_quantiles: { p10, p50, p90 },
       fwd_max_drawdown_20d_median: nullable(r.fwd_max_drawdown_20d_median),
     },
@@ -187,10 +323,16 @@ export function parseMethods(value: unknown): Methods {
   if (!Object.hasOwn(methods, defaultMethod)) throw invalid();
   return { default: defaultMethod, methods };
 }
-export function parseSnapshot(value: unknown): Snapshot {
-  const v = object(value);
-  if (!Array.isArray(v.prices)) throw invalid();
-  const prices = v.prices.map((item) => {
+/** 수정주가 곱셈에서 생기는 반올림 오차 허용 폭(상대값). 백엔드 검증과 같은 기준이다. */
+export const OHLC_TOLERANCE = 1e-6;
+/**
+ * 일봉 배열 검증: 날짜 형식·오름차순·중복 없음, 가격은 0보다 큰 유한수, 거래량은 0 이상 유한수,
+ * 고가 ≥ max(시가, 종가, 저가)·저가 ≤ min(시가, 종가). 상대 1e-6 이내의 반올림 오차는 거부하지 않고
+ * 고가·저가를 경계값으로 맞춘다. 그보다 큰 위반은 형식 오류로 거부한다.
+ */
+export function parseCandles(value: unknown): Candle[] {
+  if (!Array.isArray(value)) throw invalid();
+  const candles = value.map((item) => {
     const c = object(item);
     const result = {
       date: date(c.date),
@@ -200,17 +342,70 @@ export function parseSnapshot(value: unknown): Snapshot {
       close: number(c.close),
       volume: number(c.volume),
     };
+    const top = Math.max(result.open, result.close);
+    const bottom = Math.min(result.open, result.close);
     if (
+      result.open <= 0 ||
+      result.close <= 0 ||
       result.low <= 0 ||
       result.volume < 0 ||
-      result.high < Math.max(result.open, result.close, result.low) ||
-      result.low > Math.min(result.open, result.close)
+      result.high < Math.max(top, result.low) * (1 - OHLC_TOLERANCE) ||
+      result.low > bottom * (1 + OHLC_TOLERANCE)
     )
       throw invalid();
+    result.high = Math.max(result.high, top);
+    result.low = Math.min(result.low, bottom);
     return result;
   });
-  if (prices.some((p, i) => i > 0 && p.date <= prices[i - 1].date))
+  if (candles.some((p, i) => i > 0 && p.date <= candles[i - 1].date))
     throw invalid();
+  return candles;
+}
+export function parsePriceSeries(value: unknown): PriceSeries {
+  const v = object(value);
+  const text = (field: unknown) => {
+    const s = string(field).trim();
+    if (!s) throw invalid();
+    return s;
+  };
+  const lookback = number(v.lookback);
+  const fetchedAt = string(v.fetchedAt);
+  const result: PriceSeries = {
+    symbol: text(v.symbol),
+    currency: text(v.currency),
+    interval: text(v.interval),
+    source: text(v.source),
+    sourceName: text(v.sourceName),
+    adjustment: text(v.adjustment),
+    adjustmentNote: string(v.adjustmentNote),
+    dataDate: date(v.dataDate),
+    start: date(v.start),
+    end: date(v.end),
+    lookback,
+    fetchedAt,
+    // 이전 버전 백엔드는 stale을 보내지 않는다.
+    stale: v.stale === undefined ? false : boolean(v.stale),
+    candles: parseCandles(v.candles),
+  };
+  const { candles } = result;
+  if (
+    result.interval !== "1day" ||
+    !Number.isInteger(lookback) ||
+    lookback < 0 ||
+    !Number.isFinite(Date.parse(fetchedAt)) ||
+    result.start > result.end ||
+    candles.length === 0 ||
+    candles.at(-1)!.date > result.end ||
+    candles.at(-1)!.date > result.dataDate ||
+    candles.filter((c) => c.date < result.start).length !== lookback ||
+    candles.at(-1)!.date < result.start
+  )
+    throw invalid();
+  return result;
+}
+export function parseSnapshot(value: unknown): Snapshot {
+  const v = object(value);
+  const prices = parseCandles(v.prices);
   const analysis = parseAnalysis(v.analysis),
     dataDate = date(v.dataDate);
   if (prices.at(-1)?.date !== dataDate || analysis.query.date !== dataDate)
@@ -221,8 +416,9 @@ export async function request<T>(
   url: string,
   parse: (value: unknown) => T,
   signal?: AbortSignal,
+  timeoutMs = 70000,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(70000);
+  const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -230,26 +426,28 @@ export async function request<T>(
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new Error(
-      timeout.aborted
-        ? "응답 시간이 초과되었습니다. 다시 시도해 주세요."
-        : "서버에 연결할 수 없습니다. 연결 상태를 확인하고 다시 시도해 주세요.",
-    );
+    throw timeout.aborted
+      ? new ApiError("응답 시간이 초과되었습니다. 다시 시도해 주세요.", null, "CLIENT_TIMEOUT")
+      : new ApiError("서버에 연결할 수 없습니다. 연결 상태를 확인하고 다시 시도해 주세요.", null, "NETWORK_ERROR");
   }
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw new Error(
+    throw new ApiError(
       "서버 응답을 읽을 수 없습니다. 서버 실행 상태를 확인해 주세요.",
+      response.status,
     );
   }
   if (!response.ok) {
     const v = object(body);
-    throw new Error(
+    throw new ApiError(
       typeof v.message === "string" && v.message.trim()
         ? v.message
         : `요청에 실패했습니다 (${response.status}). 다시 시도해 주세요.`,
+      response.status,
+      typeof v.code === "string" && v.code.trim() ? v.code : null,
+      retryAfterSeconds(response.headers.get("Retry-After")),
     );
   }
   return parse(body);
@@ -266,4 +464,31 @@ export function search(
     explain: "true",
   });
   return request(`/api/v1/analysis/search?${params}`, parseAnalysis, signal);
+}
+/** 시세 요청은 분석보다 짧게 기다린다(백엔드의 제공자 읽기 제한 20초 + 여유). */
+export const PRICE_TIMEOUT_MS = 30000;
+/**
+ * endDate로 끝나는 일봉을 lookback개의 선행 거래일과 함께 조회한다(start=end=endDate).
+ * 거래일 수로 요청하므로 달력 날짜 계산(주말·휴장일)에 의존하지 않고, endDate 이후 데이터는 받지 않는다.
+ */
+export async function fetchPrices(
+  params: { symbol: string; endDate: string; lookback: number },
+  signal?: AbortSignal,
+): Promise<PriceSeries> {
+  const query = new URLSearchParams({
+    symbol: params.symbol,
+    start: date(params.endDate),
+    end: params.endDate,
+    lookback: String(params.lookback),
+  });
+  const series = await request(`/api/v1/prices?${query}`, parsePriceSeries, signal, PRICE_TIMEOUT_MS);
+  // 요청과 다른 종목·구간의 응답은 차트에 섞지 않는다.
+  if (
+    series.symbol !== params.symbol ||
+    series.start !== params.endDate ||
+    series.end !== params.endDate ||
+    series.lookback > params.lookback
+  )
+    throw invalid();
+  return series;
 }

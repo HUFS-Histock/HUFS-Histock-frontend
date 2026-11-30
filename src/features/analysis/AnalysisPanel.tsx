@@ -2,6 +2,8 @@ import type { Analysis, Case } from "../../lib/api";
 import { IndicatorMetrics } from "./IndicatorMetrics";
 import { CasesTable } from "./CasesTable";
 import { ActualOutcome } from "./ActualOutcome";
+import { MarketState } from "./MarketState";
+import { SimilarityDetails } from "./SimilarityDetails";
 import type { Indicator } from "./indicators";
 
 type Props = {
@@ -22,6 +24,7 @@ export function AnalysisPanel({
 }: Props) {
   return (
     <>
+      <MarketState query={result.query} />
       <IndicatorMetrics risk={result.risk} enabled={enabled} />
       <p className="footnote">
         급락 확률은 보정에 한계가 있으며, 수익률 범위는 미래의 신뢰구간이나 보장
@@ -33,6 +36,7 @@ export function AnalysisPanel({
         onHover={onHover}
         onSelect={onSelect}
       />
+      <SimilarityDetails result={result} />
       <ActualOutcome actual={result.actual} />
       {result.query.date < "2022-01-01" && (
         <p className="notice">

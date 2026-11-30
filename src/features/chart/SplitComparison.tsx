@@ -1,12 +1,12 @@
-import type { Analysis, Case, Snapshot } from "../../lib/api";
+import type { Analysis, Case } from "../../lib/api";
 import { percent, tone } from "../../lib/format";
-import { windowFor } from "./chartMath";
 import { Chart } from "./Chart";
+import type { PriceData } from "./usePriceData";
 
 type Props = {
   selected: Case;
   displayDate: string | undefined;
-  snapshot: Snapshot | null;
+  prices: PriceData;
   result: Analysis | null;
   chartType: "candle" | "line";
 };
@@ -14,13 +14,12 @@ type Props = {
 export function SplitComparison({
   selected,
   displayDate,
-  snapshot,
+  prices,
   result,
   chartType,
 }: Props) {
-  const pastCandles = snapshot ? windowFor(snapshot.prices, selected.date) : null;
-  const current20 =
-    snapshot && displayDate ? windowFor(snapshot.prices, displayDate) : null;
+  const pastCandles = prices.windowAt(selected.date);
+  const current20 = displayDate ? prices.windowAt(displayDate) : null;
   return (
     <>
       <div className="split">
@@ -28,28 +27,22 @@ export function SplitComparison({
           <h3 className="past">과거 · {selected.date}</h3>
           <Chart
             candles={pastCandles}
-            history={
-              snapshot
-                ? windowFor(snapshot.prices, selected.date, 21)
-                : null
-            }
+            history={prices.windowAt(selected.date, 21)}
             path={selected.path}
             type={chartType}
             title="과거"
+            emptyNote={prices.labels.emptyNote}
           />
         </section>
         <section>
           <h3 className="current">현재 · {displayDate}</h3>
           <Chart
             candles={current20}
-            history={
-              snapshot && displayDate
-                ? windowFor(snapshot.prices, displayDate, 21)
-                : null
-            }
+            history={displayDate ? prices.windowAt(displayDate, 21) : null}
             path={result?.query.path}
             type={chartType}
             title="현재"
+            emptyNote={prices.labels.emptyNote}
           />
         </section>
       </div>

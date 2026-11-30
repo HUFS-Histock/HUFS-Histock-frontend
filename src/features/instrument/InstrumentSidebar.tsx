@@ -1,18 +1,15 @@
-import type { Snapshot } from "../../lib/api";
 import { percent, price, tone } from "../../lib/format";
+import type { PriceData } from "../chart/usePriceData";
 
 type Props = {
-  snapshot: Snapshot | null;
+  prices: PriceData;
   displayDate: string | undefined;
 };
 
-export function InstrumentSidebar({ snapshot, displayDate }: Props) {
-  const end =
-    snapshot && displayDate
-      ? snapshot.prices.findIndex((p) => p.date === displayDate)
-      : -1;
-  const last = end >= 0 ? snapshot!.prices[end] : null;
-  const previous = end >= 1 ? snapshot!.prices[end - 1] : null;
+export function InstrumentSidebar({ prices, displayDate }: Props) {
+  const pair = displayDate ? prices.windowAt(displayDate, 2) : null;
+  const last = pair?.[1] ?? (displayDate ? (prices.windowAt(displayDate, 1)?.[0] ?? null) : null);
+  const previous = pair?.[0] ?? null;
   const change = last && previous ? last.close - previous.close : null;
   const changeRate =
     change !== null && previous ? change / previous.close : null;
@@ -36,7 +33,7 @@ export function InstrumentSidebar({ snapshot, displayDate }: Props) {
           : "가격 데이터 미제공"}
       </div>
       <small>
-        {displayDate ?? "—"} {last ? "저장된 종가 기준" : "분석 기준"}
+        {displayDate ?? "—"} {last ? prices.labels.sidebar : "분석 기준"}
       </small>
       <dl>
         <dt>시세정보</dt>
