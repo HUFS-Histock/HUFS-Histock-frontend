@@ -20,6 +20,8 @@ type Props = {
   title: string;
   averages?: boolean;
   resetKey?: number;
+  /** 일봉이 없어 거래량을 그리지 못할 때의 설명(시세 상태별 문구). */
+  emptyNote?: string;
 };
 export function Chart({
   candles: sourceCandles,
@@ -31,6 +33,7 @@ export function Chart({
   title,
   averages = false,
   resetKey = 0,
+  emptyNote = "가격·거래량 데이터가 없어 분석 API의 누적 수익률로 흐름만 표시합니다.",
 }: Props) {
   const clipId = useId();
   const drag = useRef<{ id: number; x: number; start: number; key: string } | null>(null);
@@ -330,9 +333,8 @@ export function Chart({
           </svg>
         </>
       ) : (
-        <div className="volume-unavailable">
-          가격·거래량 API 연결 전이에요. 현재는 분석 API의 누적 수익률로 흐름만
-          표시합니다.
+        <div className="volume-unavailable" data-testid="volume-unavailable">
+          {emptyNote}
         </div>
       )}
       <svg viewBox={`0 0 ${width} 26`} role="img" aria-label={`${title} 날짜 축`}>

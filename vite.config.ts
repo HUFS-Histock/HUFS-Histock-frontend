@@ -29,5 +29,7 @@ export default defineConfig({
   plugins: [react(), publicFilesWithoutSnapshot()],
   // Vite would copy public/ wholesale, including the local snapshot; the plugin above copies the rest.
   build: { copyPublicDir: false },
-  server: { proxy: { "/api": "http://127.0.0.1:8080" } },
+  // xfwd: the backend's internal-license price guard reads X-Forwarded-For/Host to refuse requests that reach
+  // this dev server from another machine (e.g. when started with --host). Requests from this computer stay allowed.
+  server: { proxy: { "/api": { target: "http://127.0.0.1:8080", xfwd: true } } },
 });

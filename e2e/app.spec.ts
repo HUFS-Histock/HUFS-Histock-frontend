@@ -2,6 +2,47 @@ import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import type { Snapshot } from "../src/lib/api";
 
+// 시세 API 고정 픽스처: 아래 기존 테스트의 기대값은 snapshot.json에서 계산하므로 시세 응답도 같은 저장본으로 만든다.
+// 실행 중인 백엔드의 시세 설정(미설정·실데이터)과 관계없이 결정적으로 동작하게 하기 위한 것이며, 테스트 본문과 단언은 그대로다.
+// 저장본에 없는 현재 기준일 구간은 실제 API처럼 404 PRICE_DATA_NOT_FOUND(시세가 없으면 다른 날짜 일봉을 쓰지 않는지 확인용).
+// 저장본에 없는 과거 사례 구간(lookback=20, 다른 분석 방식의 사례 등)은 테스트 전용 합성 일봉으로 채운다(기존 테스트는 그 가격을 단언하지 않음).
+// 시세 API 자체의 동작은 e2e/prices.spec.ts에서 검증한다.
+test.beforeEach(async ({ page, request }) => {
+  const snapshot: Snapshot = await (await request.get("/snapshot.json")).json();
+  await page.route("**/api/v1/prices?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const end = params.get("end")!, lookback = Number(params.get("lookback") ?? 0);
+    const index = snapshot.prices.findIndex((p) => p.date === end);
+    if (index < 0 && lookback === 20) {
+      const candles: Snapshot["prices"] = [];
+      for (let t = Date.parse(end); candles.length < lookback + 1; t -= 86400000) {
+        const day = new Date(t).getUTCDay();
+        if (day === 0 || day === 6) continue;
+        const close = 100 + candles.length;
+        candles.unshift({ date: new Date(t).toISOString().slice(0, 10), open: close, high: close + 1, low: close - 1, close, volume: 1000 });
+      }
+      return route.fulfill({
+        json: {
+          symbol: "SPY", currency: "USD", interval: "1day", source: "synthetic-fixture", sourceName: "테스트 합성 데이터(실제 아님)",
+          adjustment: "split_dividend", adjustmentNote: "E2E 합성 픽스처", dataDate: snapshot.dataDate, start: end, end,
+          lookback, fetchedAt: new Date().toISOString(), stale: false, candles,
+        },
+      });
+    }
+    if (index < 0)
+      return route.fulfill({ status: 404, json: { code: "PRICE_DATA_NOT_FOUND", message: `${end}~${end} 기간에 거래일 데이터가 없습니다.` } });
+    let first = index;
+    while (first > 0 && index - first < lookback && Date.parse(snapshot.prices[first].date) - Date.parse(snapshot.prices[first - 1].date) <= 5 * 86400000)
+      first--;
+    return route.fulfill({
+      json: {
+        symbol: "SPY", currency: "USD", interval: "1day", source: "snapshot-fixture", sourceName: "테스트 고정 데이터(snapshot.json)",
+        adjustment: "split_dividend", adjustmentNote: "E2E 고정 픽스처", dataDate: snapshot.dataDate, start: end, end,
+        lookback: index - first, fetchedAt: new Date().toISOString(), stale: false, candles: snapshot.prices.slice(first, index + 1),
+      },
+    });
+  });
+});
 async function openAnalysis(page: Page) {
   await page
     .getByRole("button", { name: /보조지표/, exact: false })
@@ -201,7 +242,9 @@ test("historical live search never reuses unrelated OHLCV; holiday and observed 
   await expect(page.getByText(/분석 기준일 이후 실제 관측:/)).toBeVisible();
   await page.getByLabel("분석 방식", { exact: true }).selectOption("summary");
   await page.getByRole("button", { name: "분석하기", exact: true }).click();
-  await expect(page.locator(".result-caption")).toContainText("summary");
+  // 결과 제목은 방식 선택 목록과 같은 표시 이름을 쓴다(내부 키 summary를 노출하지 않음).
+  await expect(page.locator(".result-caption")).toContainText("통계 요약");
+  await expect(page.locator(".result-caption")).not.toContainText("summary");
 });
 test("controlled loading, 429 error and retry; empty cases; malformed API rejected", async ({
   page,
@@ -529,4 +572,159 @@ test('selecting a similar case scrolls to the comparison charts instead of the p
   await expectAligned();
   const firstChart = (await page.locator('.split').boundingBox())!;
   expect(firstChart.y).toBeLessThan(150);
+});
+
+// ── E06: 분석 근거 시각화 ─────────────────────────────────────────
+const score = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(3)}`;
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+const noPageOverflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test("E06 live evidence: market state, crash basis, score breakdown and indicator comparison", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const health = await (await request.get("/api/v1/analysis/health")).json();
+  const live = await (
+    await request.get(
+      `/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`,
+    )
+  ).json();
+  await page.goto("/");
+  await openAnalysis(page);
+  await expect(page.locator(".result-caption")).toContainText("하이브리드");
+  await expect(page.getByTestId("market-vix")).toContainText(live.query.vix.toFixed(1));
+  await expect(page.getByTestId("market-rv20")).toContainText(pct(live.query.realized_vol_20d));
+  await expect(page.getByTestId("market-rv20")).toContainText("연율화");
+  // 기존 Top 5 표는 그대로 5행이다(펼침 영역은 닫혀 있으면 행을 그리지 않음).
+  await expect(page.locator("tbody tr")).toHaveCount(live.cases.length);
+
+  const basis = page.getByTestId("crash-basis");
+  await expect(basis.getByTestId("crash-harx")).toBeHidden();
+  await basis.locator("summary").click();
+  await expect(basis.getByTestId("crash-model")).toHaveText(live.risk.crash_prob_model);
+  await expect(basis.getByTestId("crash-harx")).toHaveText(pct(live.risk.crash_prob_harx));
+  await expect(basis.getByTestId("crash-cases")).toContainText(pct(live.risk.crash_prob_cases));
+  await expect(page.getByText("결합 비중", { exact: true })).toBeVisible();
+
+  const details = page.getByTestId("similarity-details");
+  await details.locator("summary").click();
+  await expect(details.getByTestId("score-stats")).toHaveCount(live.cases.length);
+  for (const [i, c] of live.cases.entries()) {
+    await expect(details.getByTestId("score-stats").nth(i)).toHaveText(score(c.explain.similarity_stats));
+    await expect(details.getByTestId("score-pattern").nth(i)).toHaveText(score(c.explain.similarity_pattern));
+  }
+  await expect(details).toContainText("통계 요약 B2 · 반영");
+  await expect(details).toContainText("CNN 패턴 E7 · 반영");
+  await expect(details).toContainText(live.method_desc);
+  await page.screenshot({ path: "test-results/e06-analysis-1600.png", fullPage: true });
+
+  // Top 5 클릭 → 분할 비교 아래에 선택한 사례의 근거와 지표 비교
+  await page.locator(".case-strip button").first().click();
+  await expect(page.getByTestId("chart")).toHaveCount(2);
+  await expect(page.getByTestId("selected-scores")).toContainText(score(live.cases[0].similarity));
+  const features = live.cases[0].explain.features as { diff_sd: number | null }[];
+  await expect(page.getByTestId("feature-row")).toHaveCount(features.length);
+  expect(await page.getByTestId("feature-grade").allTextContents()).toEqual(
+    features.map((f) =>
+      f.diff_sd === null ? "판단 불가" : f.diff_sd < 0.5 ? "비슷" : f.diff_sd > 1 ? "다름" : "중간",
+    ),
+  );
+  await page.screenshot({ path: "test-results/e06-split-1600.png", fullPage: true });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chart")).toHaveCount(1);
+  await expect(page.getByTestId("feature-row")).toHaveCount(0);
+
+  // 다른 분석 방식: 표시 이름과 점수 역할이 바뀐다
+  await page.getByLabel("분석 방식", { exact: true }).selectOption("e7_cnn");
+  await page.getByRole("button", { name: "분석하기", exact: true }).click();
+  await expect(page.locator(".result-caption")).toContainText("CNN 패턴");
+  await expect(page.locator(".result-caption")).not.toContainText("e7_cnn");
+  await page.getByTestId("similarity-details").locator("summary").click();
+  await expect(page.getByTestId("similarity-details")).toContainText("통계 요약 B2 · 참고");
+  await expect(page.getByTestId("similarity-details")).toContainText("CNN 패턴 E7 · 반영");
+  expect(errors).toEqual([]);
+});
+
+test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, missing explain/VIX and null diff_sd; responsive", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const health = await (await request.get("/api/v1/analysis/health")).json();
+  const real = await (
+    await request.get(
+      `/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`,
+    )
+  ).json();
+  const [first, second] = real.cases;
+  const edited = {
+    ...real,
+    query: { ...real.query, vix: undefined },
+    cases: [
+      {
+        ...first,
+        explain: {
+          ...first.explain,
+          similarity_pattern: -0.25,
+          features: first.explain.features.map((f: object, i: number) =>
+            i === 0 ? { ...f, diff_sd: null } : f,
+          ),
+        },
+      },
+      { ...second, explain: undefined },
+    ],
+    risk: {
+      ...real.risk,
+      crash_prob_harx: null,
+      crash_prob: real.risk.crash_prob_cases,
+      crash_prob_base_rate: 0,
+    },
+  };
+  await page.route("**/api/v1/analysis/search?**", (route) => route.fulfill({ json: edited }));
+  await page.goto("/");
+  await openAnalysis(page);
+  await expect(page.locator(".case-strip button")).toHaveCount(2);
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByTestId("market-vix")).toContainText("미제공");
+  await expect(page.getByTestId("market-rv20")).toContainText(pct(real.query.realized_vol_20d));
+  await expect(page.getByText("비교 기준 0.0%", { exact: false })).toBeVisible();
+
+  const basis = page.getByTestId("crash-basis");
+  await basis.locator("summary").click();
+  await expect(basis.getByTestId("crash-model")).toHaveText("유사 사례 추정만 사용");
+  await expect(basis.getByTestId("crash-harx")).toHaveText("미제공");
+  await expect(basis.getByTestId("crash-cases-only")).toContainText(real.risk.crash_prob_model);
+
+  const details = page.getByTestId("similarity-details");
+  await details.locator("summary").click();
+  await expect(details.getByTestId("score-pattern").first()).toHaveText("−0.250");
+  await expect(details.locator('.score-bar[data-sign="negative"]')).toHaveCount(1);
+  await expect(details.getByTestId("score-stats").nth(1)).toHaveText("—");
+  await expect(details.getByTestId("score-pattern").nth(1)).toHaveText("—");
+
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await noPageOverflow(page), `analysis ${width}px`).toBe(true);
+  }
+  await page.screenshot({ path: "test-results/e06-analysis-390.png", fullPage: true });
+
+  await page.locator(".case-strip button").first().click();
+  await expect(page.getByTestId("feature-grade").first()).toHaveText("판단 불가");
+  await expect(page.getByTestId("selected-scores")).toContainText("−0.250");
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await noPageOverflow(page), `split ${width}px`).toBe(true);
+  }
+  await page.screenshot({ path: "test-results/e06-split-390.png", fullPage: true });
+  await page.locator(".case-strip button").nth(1).click();
+  await expect(page.getByTestId("feature-empty")).toBeVisible();
+  await expect(page.getByTestId("selected-scores")).toContainText("—");
+  expect(errors).toEqual([]);
 });

@@ -1,6 +1,8 @@
 import type { Analysis } from "../../lib/api";
 import { percent, tone } from "../../lib/format";
 import type { Indicator } from "./indicators";
+import { CrashBasis } from "./CrashBasis";
+import { HARX_HISTORY_NOTE, volatilityAvailability } from "./evidence";
 
 type Props = {
   risk: Analysis["risk"];
@@ -10,6 +12,7 @@ type Props = {
 /** 선택한 보조지표(변동성·급락 확률·수익률 범위) 카드 그리드. */
 export function IndicatorMetrics({ risk: r, enabled }: Props) {
   const q = r.fwd_return_20d_quantiles;
+  const vol = volatilityAvailability(r);
   const difference =
     r.crash_prob === null || r.crash_prob_base_rate === null
       ? null
@@ -33,8 +36,15 @@ export function IndicatorMetrics({ risk: r, enabled }: Props) {
               ⓘ
             </span>
           </h3>
-          <strong data-testid="volatility">{percent(r.fwd_vol_20d)}</strong>
+          <strong data-testid="volatility">{vol === "available" ? percent(r.fwd_vol_20d) : "미제공"}</strong>
           <p>연율화 · 이후 20거래일 · {r.fwd_vol_model}</p>
+          {vol !== "available" && (
+            <p className="harx-note" data-testid="volatility-missing">
+              {vol === "insufficient-history"
+                ? `${HARX_HISTORY_NOTE} 아래 유사 사례 기반 값만 참고하세요.`
+                : "AI가 이 날짜의 HAR-X 변동성 값을 보내지 않았습니다. 아래 유사 사례 기반 값만 참고하세요."}
+            </p>
+          )}
           <div className="stat-caption">
             유사 사례 기반 <b>{percent(r.fwd_vol_20d_cases)}</b>
           </div>
@@ -72,6 +82,7 @@ export function IndicatorMetrics({ risk: r, enabled }: Props) {
               />
             </span>}
           </div>
+          <CrashBasis risk={r} />
         </article>
       )}
       {enabled.includes("returns") && (

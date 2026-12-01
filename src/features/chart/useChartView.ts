@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import type { Analysis, Case, Snapshot } from "../../lib/api";
-import { windowFor } from "./chartMath";
+import type { Analysis, Case } from "../../lib/api";
+import type { PriceData } from "./usePriceData";
 
 /**
  * 차트 화면 상태: 캔들/선, 조회 기간, Top 5 비교, 케이스 호버·선택.
- * 스냅숏과 분석 결과에서 파생되는 캔들 윈도우도 함께 계산한다.
+ * 시세 데이터(usePriceData)와 분석 결과에서 파생되는 캔들 윈도우도 함께 계산한다.
  */
 export function useChartView(
-  snapshot: Snapshot | null,
+  prices: PriceData,
   result: Analysis | null,
+  displayDate: string | undefined,
 ) {
   const [chartType, setChartType] = useState<"candle" | "line">("candle");
   const [chartReset, setChartReset] = useState(0);
@@ -71,25 +72,16 @@ export function useChartView(
     setCompare(true);
   }
 
-  const displayDate = result?.query.date ?? snapshot?.dataDate;
-  const current20 =
-    snapshot && displayDate ? windowFor(snapshot.prices, displayDate) : null;
-  const end = snapshot?.prices.findIndex((p) => p.date === displayDate) ?? -1;
-  const last = end >= 0 ? snapshot!.prices[end] : null;
+  const current20 = displayDate ? prices.windowAt(displayDate) : null;
+  const last = displayDate ? (prices.windowAt(displayDate, 1)?.[0] ?? null) : null;
   const chartCount = hovered || compare || selected ? 20 : period;
-  const chartCandles =
-    snapshot && displayDate
-      ? windowFor(snapshot.prices, displayDate, chartCount)
-      : null;
-  const historyCandles =
-    snapshot && displayDate
-      ? windowFor(snapshot.prices, displayDate, 240)
-      : null;
-  const pastCandles = (c: Case) =>
-    snapshot ? windowFor(snapshot.prices, c.date) : null;
+  const chartCandles = displayDate
+    ? prices.windowAt(displayDate, chartCount)
+    : null;
+  const historyCandles = displayDate ? prices.windowAt(displayDate, 240) : null;
+  const pastCandles = (c: Case) => prices.windowAt(c.date);
   const availablePeriods = [20, 60, 120].filter(
-    (n) =>
-      snapshot && displayDate && windowFor(snapshot.prices, displayDate, n),
+    (n) => displayDate && prices.windowAt(displayDate, n),
   );
   const activePeriod = availablePeriods.includes(period) ? period : 20;
   const usableCandles =

@@ -10,30 +10,38 @@ import { SplitComparison } from "../chart/SplitComparison";
 import { RangeControls } from "../chart/RangeControls";
 import { PanelFooter } from "../chart/PanelFooter";
 import { AnalysisSection } from "../analysis/AnalysisSection";
+import { CaseEvidence } from "../analysis/CaseEvidence";
 import type { Indicator } from "../analysis/indicators";
 import type { useAnalysis } from "../analysis/useAnalysis";
 import type { useChartView } from "../chart/useChartView";
+import type { PriceData } from "../chart/usePriceData";
+import { useSecondsLeft } from "../../lib/useSecondsLeft";
 
 type Props = {
   analysis: ReturnType<typeof useAnalysis>;
   chart: ReturnType<typeof useChartView>;
+  prices: PriceData;
 };
 
 /** 메인 워크스페이스: 탭 전환과 차트·AI 분석 패널을 구성한다. */
-export function WorkspacePanel({ analysis, chart }: Props) {
+export function WorkspacePanel({ analysis, chart, prices }: Props) {
   const [tab, setTab] = useState("chart");
   const [showAI, setShowAI] = useState(false),
     [picker, setPicker] = useState(false);
   const content = useRef<HTMLElement>(null);
   const caseStrip = useRef<HTMLDivElement>(null);
 
+  // 보조지표 선택창이 열려 있으면 Escape는 선택창만 닫는다(캡처 단계에서 먼저 처리하고 비교 해제로 전달하지 않음).
   useEffect(() => {
+    if (!picker) return;
     const handle = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPicker(false);
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setPicker(false);
     };
-    document.addEventListener("keydown", handle);
-    return () => document.removeEventListener("keydown", handle);
-  }, []);
+    document.addEventListener("keydown", handle, true);
+    return () => document.removeEventListener("keydown", handle, true);
+  }, [picker]);
   useEffect(() => {
     if (!chart.selected) return;
     caseStrip.current?.scrollIntoView({
@@ -43,6 +51,16 @@ export function WorkspacePanel({ analysis, chart }: Props) {
         : "smooth",
     });
   }, [chart.selected]);
+
+  const priceWait = useSecondsLeft(prices.status.kind === "error" ? prices.status.retryUntil : null);
+  // 요청한 분석 날짜와 차트 날짜가 다를 때(진행 중·실패) 차트가 어느 기준인지 밝힌다.
+  const pending = analysis.requested;
+  const dateNote =
+    pending && chart.displayDate && pending.date !== chart.displayDate && (analysis.busy || analysis.error)
+      ? analysis.busy
+        ? `${pending.date} 분석 중 · 차트는 이전 기준일`
+        : `${pending.date} 분석 실패 · 차트는 ${analysis.lastSuccessDate === chart.displayDate ? "마지막으로 성공한 분석 기준일" : "기본 기준일"}`
+      : null;
 
   function applyIndicators(next: Indicator[]) {
     analysis.setEnabled(next);
@@ -98,8 +116,22 @@ export function WorkspacePanel({ analysis, chart }: Props) {
             />
             <div className="ohlc">
               <time>{chart.displayDate ?? "데이터 조회 중"}</time>
-              <span className="snapshot-label">
-                {chart.last ? "시세 저장본 · 실시간 아님" : "시세 데이터 미제공"}
+              {dateNote && (
+                <span className="chart-date-note" data-testid="chart-date-note" data-state={analysis.status}>
+                  {dateNote}
+                </span>
+              )}
+              <span
+                className="snapshot-label"
+                data-testid="price-source"
+                data-status={prices.status.kind}
+                title={
+                  prices.status.kind === "api"
+                    ? `${prices.status.series.adjustmentNote} 받은 시각 ${prices.status.series.fetchedAt}`
+                    : undefined
+                }
+              >
+                {prices.labels.badge}
               </span>
             </div>
             {(chart.compare || chart.selected) && analysis.result && (
@@ -113,13 +145,20 @@ export function WorkspacePanel({ analysis, chart }: Props) {
               />
             )}
             {chart.selected ? (
-              <SplitComparison
-                selected={chart.selected}
-                displayDate={chart.displayDate}
-                snapshot={analysis.snapshot}
-                result={analysis.result}
-                chartType={chart.chartType}
-              />
+              <>
+                <SplitComparison
+                  selected={chart.selected}
+                  displayDate={chart.displayDate}
+                  prices={prices}
+                  result={analysis.result}
+                  chartType={chart.chartType}
+                />
+                <CaseEvidence
+                  selected={chart.selected}
+                  result={analysis.result}
+                  queryDate={chart.displayDate}
+                />
+              </>
             ) : (
               <>
                 <Chart
@@ -140,6 +179,7 @@ export function WorkspacePanel({ analysis, chart }: Props) {
                   type={chart.chartType}
                   title="현재"
                   averages={chart.chartCount > 20 && !chart.hovered}
+                  emptyNote={prices.labels.emptyNote}
                 />
                 <RangeControls
                   available={chart.availablePeriods}
@@ -148,8 +188,21 @@ export function WorkspacePanel({ analysis, chart }: Props) {
                 />
               </>
             )}
-            {analysis.snapshotError && (
-              <p className="notice">{analysis.snapshotError}</p>
+            {prices.labels.notice && (
+              <p className="notice price-notice" data-testid="price-notice" aria-live="polite">
+                {prices.labels.notice}
+                {prices.labels.retry && (
+                  <button
+                    type="button"
+                    aria-disabled={priceWait > 0 || undefined}
+                    onClick={() => {
+                      if (priceWait === 0) prices.retry();
+                    }}
+                  >
+                    {priceWait > 0 ? `시세 다시 불러오기 (${priceWait}초 후)` : "시세 다시 불러오기"}
+                  </button>
+                )}
+              </p>
             )}
             {showAI && !chart.selected && (
               <AnalysisSection
@@ -157,6 +210,7 @@ export function WorkspacePanel({ analysis, chart }: Props) {
                 methods={analysis.methods}
                 busy={analysis.busy}
                 error={analysis.error}
+                retryUntil={analysis.retryUntil}
                 result={analysis.result}
                 date={analysis.date}
                 method={analysis.method}
@@ -181,7 +235,7 @@ export function WorkspacePanel({ analysis, chart }: Props) {
             )}
             <PanelFooter
               displayDate={chart.displayDate}
-              hasPrice={!!chart.last}
+              priceText={prices.labels.footer}
               source={analysis.source}
               hasAnalysis={!!analysis.result || analysis.busy}
             />

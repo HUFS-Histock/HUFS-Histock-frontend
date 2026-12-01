@@ -223,3 +223,121 @@ test("zoom keeps the pointed date, clamps bounds and fits candle bodies inside t
     }
   }
 });
+
+// ── E06: 설명용 선택 필드 ─────────────────────────────────────────
+const feature = (key: string, diff: number | null) => ({
+  key,
+  label: key.toUpperCase(),
+  query: 1,
+  case: 2,
+  diff_sd: diff,
+  text: `${key} 2 (지금 1)`,
+});
+function explained() {
+  const base = fixture();
+  return {
+    ...base,
+    query: { ...base.query, vix: 19.42, realized_vol_20d: 0.1135 },
+    cases: [
+      {
+        ...base.cases[0],
+        vix: 21.3,
+        realized_vol_20d: 0.157,
+        explain: {
+          similarity_stats: 0.835,
+          similarity_pattern: -0.25,
+          features: [feature("vix", 0.21), feature("cpi", null)],
+          similar: ["vix"],
+          different: [],
+          summary: "비슷한 점: VIX",
+          path: { spy_cum_return: Array.from({ length: 20 }, (_, i) => i * 0.001) },
+        },
+      },
+    ],
+    risk: {
+      ...base.risk,
+      crash_prob_harx: 0.24,
+      crash_prob_cases: 0.26,
+      crash_prob_model: "0.75·HAR-X + 0.25·사례",
+    },
+  };
+}
+test("E06 fields parse: market state, negative cosine, null diff_sd and the reported crash model", () => {
+  const a = parseAnalysis(explained());
+  assert.equal(a.query.vix, 19.42);
+  assert.equal(a.query.realized_vol_20d, 0.1135);
+  const c = a.cases[0];
+  assert.equal(c.vix, 21.3);
+  assert.equal(c.similarity_stats, 0.835);
+  assert.equal(c.similarity_pattern, -0.25);
+  assert.equal(c.features?.length, 2);
+  assert.equal(c.features?.[1].diff_sd, null);
+  assert.deepEqual(c.similar, ["vix"]);
+  assert.equal(c.summary, "비슷한 점: VIX");
+  assert.equal(a.risk.crash_prob_harx, 0.24);
+  assert.equal(a.risk.crash_prob_cases, 0.26);
+  assert.equal(a.risk.crash_prob_model, "0.75·HAR-X + 0.25·사례");
+});
+test("missing or malformed optional E06 fields become null without failing the core analysis", () => {
+  const missing = parseAnalysis(fixture());
+  assert.equal(missing.query.vix, null);
+  assert.equal(missing.cases[0].similarity_stats, null);
+  assert.equal(missing.cases[0].features, null);
+  assert.deepEqual(missing.cases[0].similar, []);
+  assert.equal(missing.risk.crash_prob_harx, null);
+  assert.equal(missing.risk.crash_prob_model, null);
+  const good = explained();
+  const malformed = parseAnalysis({
+    ...good,
+    query: { ...good.query, vix: "19", realized_vol_20d: -0.1 },
+    cases: [
+      {
+        ...good.cases[0],
+        vix: Infinity,
+        explain: {
+          ...good.cases[0].explain,
+          similarity_stats: 1.5,
+          similarity_pattern: "0.6",
+          features: [{ key: 1 }, { ...feature("vix", -1), query: "19" }, null],
+          similar: "vix",
+        },
+      },
+    ],
+    risk: { ...good.risk, crash_prob_harx: 1.2, crash_prob_cases: null, crash_prob_model: "" },
+  });
+  assert.equal(malformed.query.vix, null);
+  assert.equal(malformed.query.realized_vol_20d, null);
+  assert.equal(malformed.cases[0].vix, null);
+  assert.equal(malformed.cases[0].similarity_stats, null);
+  assert.equal(malformed.cases[0].similarity_pattern, null);
+  assert.equal(malformed.cases[0].features?.length, 1);
+  assert.equal(malformed.cases[0].features?.[0].diff_sd, null);
+  assert.equal(malformed.cases[0].features?.[0].query, null);
+  assert.deepEqual(malformed.cases[0].similar, []);
+  assert.equal(malformed.risk.crash_prob_harx, null);
+  assert.equal(malformed.risk.crash_prob_cases, null);
+  assert.equal(malformed.risk.crash_prob_model, null);
+  // 핵심 필드는 여전히 정상 값 그대로다.
+  assert.equal(malformed.risk.crash_prob, 0.25);
+  assert.equal(malformed.cases[0].similarity, 0.9);
+});
+test("core validation stays strict with absent explain, fewer than five cases and a zero base rate", () => {
+  const good = explained();
+  const noExplain = { ...good.cases[0], date: "2021-01-04", explain: undefined };
+  const a = parseAnalysis({
+    ...good,
+    cases: [good.cases[0], noExplain],
+    risk: { ...good.risk, crash_prob_base_rate: 0 },
+  });
+  assert.equal(a.cases.length, 2);
+  assert.equal(a.cases[1].features, null);
+  assert.equal(a.cases[1].path, null);
+  assert.equal(a.cases[1].similarity_pattern, null);
+  assert.equal(a.risk.crash_prob_base_rate, 0);
+  assert.throws(() =>
+    parseAnalysis({ ...good, cases: [{ ...good.cases[0], explain: "broken" }] }),
+  );
+  assert.throws(() =>
+    parseAnalysis({ ...good, risk: { ...good.risk, crash_prob: 1.4 } }),
+  );
+});
