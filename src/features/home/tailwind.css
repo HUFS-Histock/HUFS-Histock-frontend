@@ -1,0 +1,20 @@
+@import "tailwindcss" source(none);
+
+@source "../../../Histock_Home/*.html";
+@source "./**/*.tsx";
+@source "./**/*.ts";
+
+@theme {
+  --color-ink: #15392b;
+  --color-accent: #008344;
+  --color-accent-hover: #006a37;
+  --color-mint: #ebf5ef;
+  --color-mint-strong: #d8ede1;
+  --color-surface: #f1f7f3;
+  --color-panel: #f5f7f6;
+  --color-line: #e0e9e3;
+  --color-muted: #596474;
+  --color-copy: #4c6257;
+  --color-down: #195cc6;
+  --color-up: #c2263d;
+}

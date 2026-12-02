@@ -97,7 +97,7 @@ test("price API drives the current chart: 239 lead days for MA120, provider labe
   const health = await (await request.get("/api/v1/analysis/health")).json();
   const latest = await (await request.get(`/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`)).json();
   const prices = await routePrices(page);
-  await page.goto("/");
+  await page.goto("/service");
   await expect(page.getByTestId("candle")).toHaveCount(120);
   const source = page.getByTestId("price-source");
   await expect(source).toHaveAttribute("data-status", "api");
@@ -145,7 +145,7 @@ test("Top 5 windows come from the price API once per case; a failed case keeps t
       ? { status: 502, json: { code: "PRICE_PROVIDER_ERROR", message: "시세 제공자에서 오류가 발생했습니다." } }
       : null,
   });
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.locator(".case-strip button")).toHaveCount(latest.cases.length);
   await expect.poll(() => prices.calls.length).toBe(1 + fetched.length);
@@ -186,7 +186,7 @@ test("local snapshot is only a development fallback for an unconfigured price AP
   const notConfigured = await routePrices(page, {
     reply: () => ({ status: 503, json: { code: "PRICE_PROVIDER_NOT_CONFIGURED", message: "시세 제공자가 설정되지 않았습니다(PRICE_PROVIDER)." } }),
   });
-  await page.goto("/");
+  await page.goto("/service");
   await expect(page.getByTestId("price-source")).toHaveAttribute("data-status", "snapshot");
   await expect(page.getByTestId("price-source")).toHaveText("로컬 저장본(개발용) · 실시간 아님");
   await expect(page.getByTestId("price-notice")).toContainText("시세 API가 설정되지 않아 개발용 로컬 저장본");
@@ -229,7 +229,7 @@ test("price failures, connection loss and malformed data show a retry without to
       return null;
     },
   });
-  await page.goto("/");
+  await page.goto("/service");
   await expect(page.getByTestId("price-source")).toHaveAttribute("data-status", "error");
   await expect(page.getByTestId("price-source")).toHaveText("시세 조회 실패");
   await expect(page.getByTestId("price-notice")).toContainText("시세 제공자 응답 시간이 초과되었습니다");
@@ -259,7 +259,7 @@ test("price failures, connection loss and malformed data show a retry without to
 test("stale backend cache is labeled with the time it was received", async ({ page }) => {
   const errors = collectErrors(page, true);
   await routePrices(page, { extra: { stale: true, fetchedAt: "2026-11-29T21:30:00Z" } });
-  await page.goto("/");
+  await page.goto("/service");
   await expect(page.getByTestId("candle")).toHaveCount(120);
   await expect(page.getByTestId("price-source")).toHaveText(`${SYNTHETIC} · 분할·배당 수정주가 · 실시간 아님 · 이전 수신본`);
   await expect(page.getByTestId("price-notice")).toContainText("시세 제공자에서 새 데이터를 받지 못해");
@@ -278,7 +278,7 @@ test("rapid date changes never mix a late price response into a newer analysis; 
   const prices = await routePrices(page, {
     delay: (end, lookback) => (end === health.date_end && lookback === 239 ? 2500 : 0),
   });
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.getByRole("button", { name: "분석하기", exact: true })).toBeEnabled();
   await page.getByLabel("분석 기준일", { exact: true }).fill("2026-10-01");
@@ -309,7 +309,7 @@ test("responsive 1600/1280/768/390 with external prices: labels stay readable an
   await routePrices(page);
   for (const width of [1600, 1280, 768, 390]) {
     await page.setViewportSize({ width, height: width < 800 ? 900 : 1000 });
-    await page.goto("/");
+    await page.goto("/service");
     await expect(page.getByTestId("candle")).toHaveCount(120);
     const badge = await page.getByTestId("price-source").boundingBox();
     expect(badge!.x).toBeGreaterThanOrEqual(0);
@@ -332,7 +332,7 @@ test("live backend price endpoint (no mocking): the UI status matches whatever t
   const health = await (await request.get("/api/v1/analysis/health")).json();
   const live = await request.get(`/api/v1/prices?symbol=SPY&start=${health.date_end}&end=${health.date_end}&lookback=239`);
   const body = await live.json();
-  await page.goto("/");
+  await page.goto("/service");
   const source = page.getByTestId("price-source");
   if (live.ok()) {
     // 실제 제공자가 켜진 경우: 응답의 제공자 이름·최신일을 그대로 표시하고 분석 기준일까지만 그린다.

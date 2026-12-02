@@ -27,6 +27,8 @@ function publicFilesWithoutSnapshot(): Plugin {
 
 export default defineConfig({
   plugins: [react(), publicFilesWithoutSnapshot()],
+  resolve: { dedupe: ["react", "react-dom"] },
+  optimizeDeps: { include: ["react-router-dom"] },
   // Vite would copy public/ wholesale, including the local snapshot; the plugin above copies the rest.
   build: { copyPublicDir: false },
   // xfwd: the backend's internal-license price guard reads X-Forwarded-For/Host to refuse requests that reach
