@@ -55,7 +55,7 @@ test("health and methods are fetched once; date, method and repeat analyses send
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const counts = track(page);
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   // React StrictMode(개발 서버)에서도 최초 접속은 health·methods·search 각 1회.
@@ -73,7 +73,7 @@ test("health and methods are fetched once; date, method and repeat analyses send
 
 test("a retry after a failure refreshes AI health but keeps the session's methods", async ({ page }) => {
   const counts = track(page);
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   let fail = true;
@@ -90,7 +90,7 @@ test("a retry after a failure refreshes AI health but keeps the session's method
 
 test("a result newer than the known AI data date makes the next analysis refresh health", async ({ page }) => {
   const counts = track(page);
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   await page.route("**/api/v1/analysis/search?**", async (route) => {
@@ -109,7 +109,7 @@ test("a result newer than the known AI data date makes the next analysis refresh
 test("a failed analysis keeps the chart on the last successful date and says so; price status is unaffected", async ({ page, request }) => {
   const health = await (await request.get("/api/v1/analysis/health")).json();
   await routeSyntheticPrices(page);
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   await expect(page.locator(".ohlc time")).toHaveText(health.date_end);
@@ -143,7 +143,7 @@ test("early dates without HAR-X history explain the missing volatility instead o
   const live = await (await request.get("/api/v1/analysis/search?date=2009-03-02&method=hybrid&cases=5&explain=true")).json();
   expect(live.risk.fwd_vol_20d).toBeNull();
   expect(live.risk.crash_prob_harx).toBeNull();
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   await analyze(page, "2009-03-02");
@@ -157,7 +157,7 @@ test("early dates without HAR-X history explain the missing volatility instead o
 });
 
 test("Escape closes only the indicator picker when it is open, then leaves the comparison", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   await page.locator(".case-strip button").first().click();
@@ -173,7 +173,7 @@ test("Escape closes only the indicator picker when it is open, then leaves the c
 
 test("rate limit and busy responses show the server guidance and block retries until Retry-After passes; analysis and prices fail independently", async ({ page }) => {
   // Phase 6 백엔드의 429 RATE_LIMITED·503 ANALYSIS_BUSY 형식(합성 응답). 자동 재시도는 없고, 대기 시간 동안 버튼만 막는다.
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   let mode: "limited" | "busy" | "ok" = "limited";
@@ -219,7 +219,7 @@ test("rate limit and busy responses show the server guidance and block retries u
 
 test("date input announces the available range and the latest analysable date", async ({ page, request }) => {
   const health = await (await request.get("/api/v1/analysis/health")).json();
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   const input = page.getByLabel("분석 기준일", { exact: true });

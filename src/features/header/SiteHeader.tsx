@@ -1,4 +1,4 @@
-import { Logo } from "./Logo";
+import { Logo } from "../../util/Logo";
 
 export function SiteHeader() {
   return (

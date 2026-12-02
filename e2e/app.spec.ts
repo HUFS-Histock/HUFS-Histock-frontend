@@ -79,7 +79,7 @@ async function cutDateTicks(scope: Locator) {
 test('crosshair labels replace the dot, track cursor height and stay inside single/split/mobile charts', async ({ page, request }) => {
   const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
   const firstDate = snapshot.prices.slice(-120)[0].date;
-  await page.goto('/');
+  await page.goto('/service');
   await expect(page.getByTestId('candle')).toHaveCount(120);
   const candleChart = page.getByRole('img', { name: '현재 캔들 차트', exact: true });
   await hoverPlot(page, candleChart, 0, .25);
@@ -152,7 +152,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
       `/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`,
     )
   ).json();
-  await page.goto("/");
+  await page.goto("/service");
   await expect(page.getByTestId("candle")).toHaveCount(120);
   await page.screenshot({ path: "test-results/default.png", fullPage: true });
   await openAnalysis(page);
@@ -228,7 +228,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
 test("historical live search never reuses unrelated OHLCV; holiday and observed results", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(
     page.getByRole("button", { name: "분석하기", exact: true }),
@@ -267,7 +267,7 @@ test("controlled loading, 429 error and retry; empty cases; malformed API reject
             : { ...real, risk: {} },
     });
   });
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.getByRole("status")).toContainText("찾고 있어요");
   await expect(page.getByRole("alert")).toContainText("요청이 많습니다");
@@ -292,7 +292,7 @@ test("offline backend can use explicit snapshot; mobile has no page overflow", a
       json: { message: "AI 서버에 연결할 수 없습니다." },
     }),
   );
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.getByRole("alert")).toContainText(
     "AI 서버에 연결할 수 없습니다",
@@ -330,7 +330,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
   const snapshot = await (await request.get('/snapshot.json')).json();
   let searches = 0;
   page.on('request', r => { if (r.url().includes('/analysis/search?')) searches++; });
-  await page.goto('/');
+  await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
   await expect(page.locator('.source-label')).toHaveCount(0);
@@ -413,7 +413,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
 
 test('horizontal pan keeps candle and volume dates aligned and date ticks adapt to zoom', async ({ page, request }) => {
   const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
-  await page.goto('/');
+  await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
   // 월별 눈금은 표시 구간(마지막 120거래일)에 등장하는 달 그대로 — 데이터 갱신과 무관하게 계산한다.
@@ -497,7 +497,7 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
 });
 
 test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
   for (const [label, from, to] of [['차트 확대', 120, 96], ['차트 축소', 96, 120]] as const) {
@@ -534,7 +534,7 @@ test('zoom animates intermediate scales, cancels on period changes and respects 
 });
 
 test('selecting a similar case scrolls to the comparison charts instead of the page header', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/service');
   await openAnalysis(page);
   const strip = page.locator('.case-strip');
   await expect(strip.locator('button')).toHaveCount(5);
@@ -595,7 +595,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
       `/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`,
     )
   ).json();
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.locator(".result-caption")).toContainText("하이브리드");
   await expect(page.getByTestId("market-vix")).toContainText(live.query.vix.toFixed(1));
@@ -688,7 +688,7 @@ test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, miss
     },
   };
   await page.route("**/api/v1/analysis/search?**", (route) => route.fulfill({ json: edited }));
-  await page.goto("/");
+  await page.goto("/service");
   await openAnalysis(page);
   await expect(page.locator(".case-strip button")).toHaveCount(2);
   await expect(page.locator("tbody tr")).toHaveCount(2);
