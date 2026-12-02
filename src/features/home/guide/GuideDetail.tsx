@@ -2,7 +2,7 @@ import { step1Detail, step2Detail, step3Detail, step4Detail } from "./detail";
 import GuideStepCard from "./GuideStepCard";
 
 export interface InfoType {
-    id: number; 
+    id: string;
     stepNumber: string; 
     title: string; 
     description: string; 
@@ -11,31 +11,31 @@ export interface InfoType {
 
 const stepInfos: InfoType[] = [
     {
-        id: 0,
+        id: "spy",
         stepNumber: "STEP 01",
-        title: "종목명이나 티커로 검색하세요",
-        description: "상단 검색창에 종목명이나 티커를 입력하고 검색 결과에서 원하는 종목을 선택하세요. 미국 종목과 ETF를 탐색할 수 있습니다.",
+        title: "SPY 분석 화면을 열어보세요",
+        description: "히스톡의 분석 대상은 S&P 500을 추종하는 미국 ETF SPY입니다. 서비스에 들어가면 SPY 차트와 분석 기준일을 볼 수 있습니다.",
         detail: step1Detail(),
     },
     {
-        id: 1,
+        id: "chart",
         stepNumber: "STEP 02",
-        title: "차트의 범위와 표현을 바꿔보세요",
-        description: "일·주·월 단위와 조회 기간을 선택하고, 캔들 또는 선 차트로 흐름을 확인하세요. 분석 기준일도 함께 확인해 주세요.",
+        title: "일봉 기준으로 차트 흐름을 확인하세요",
+        description: "시세가 제공되면 20·60·120거래일 범위와 캔들·선 표시를 선택할 수 있습니다. 시세를 제공하지 않는 구간은 시작값을 100으로 맞춘 누적 수익률 선으로 표시합니다.",
         detail: step2Detail(),
     },
     {
-        id: 2,
+        id: "compare",
         stepNumber: "STEP 03",
         title: "비슷했던 과거와 나란히 비교하세요",
-        description: "유사도가 높은 5개 사례에 마우스를 올리면 차트를 겹쳐 보고, 사례를 선택하면 현재와 과거를 좌우로 비교할 수 있습니다.",
+        description: "보조지표에서 ‘차트에 AI 분석 추가’를 누르면 유사 사례가 최대 5개 표시됩니다. 사례에 마우스를 올리거나 키보드로 포커스하면 겹쳐 보고, 선택하면 과거와 현재를 나란히 비교할 수 있습니다.",
         detail: step3Detail(),
     },
     {
-        id: 3,
+        id: "indicators",
         stepNumber: "STEP 04",
         title: "보조지표에서 AI 분석을 켜보세요",
-        description: "보조지표에서 AI 분석을 선택하면 변동성 추정, 급락 추정 확률, 유사 사례 수익률 범위를 함께 볼 수 있습니다.",
+        description: "보조지표에서 변동성 추정, 급락 추정 확률, 수익률 범위를 골라 ‘차트에 AI 분석 추가’를 누르세요. 차트 아래에서 선택한 지표와 계산 근거를 확인할 수 있습니다.",
         detail: step4Detail(),
     },
 ];

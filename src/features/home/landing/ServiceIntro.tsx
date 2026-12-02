@@ -7,8 +7,8 @@ interface CardInfoType {
 const cardInfos: CardInfoType[] = [
     {
         id: 0, 
-        title: "관심있는 종목을 찾고", 
-        description: ["미국 종목과 ETF를 검색해", "차트와 시세를 한눈에 확인하세요"], 
+        title: "SPY의 시장 흐름을 확인하고",
+        description: ["분석 기준일까지 20거래일의", "누적 수익률 흐름을 살펴보세요."],
     }, 
 
     {

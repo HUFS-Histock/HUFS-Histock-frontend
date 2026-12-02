@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type {
   Analysis,
   Case,
@@ -164,7 +165,7 @@ export function AnalysisSection({
           )}
           <div className="result-caption">
             분석 결과 기준일 <b>{result.query.date}</b> ·{" "}
-            {methodLabel(result.method)}
+            {methodLabel(result.method)} · <Link to="/method">분석 방법 보기</Link>
           </div>
           <AnalysisPanel
             result={result}

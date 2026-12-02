@@ -27,3 +27,19 @@ test("redirects the previous HTML entry URL to the home route", async ({ page })
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1, name: /투자의 힌트를 찾다/ })).toBeVisible();
 });
+
+test("each guide menu link scrolls to its own step", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/guide");
+  const links = page.getByRole("navigation", { name: "가이드 목차" }).locator('a[href^="#"]');
+  const targets = ["spy", "chart", "compare", "indicators"];
+  await expect(links).toHaveCount(targets.length);
+
+  for (const [index, id] of targets.entries()) {
+    const section = page.locator(`section#${id}`);
+    await expect(section).toHaveCount(1);
+    await links.nth(index).click();
+    await expect(page).toHaveURL(`/guide#${id}`);
+    await expect(section.getByText(`STEP 0${index + 1}`, { exact: true })).toBeInViewport();
+  }
+});

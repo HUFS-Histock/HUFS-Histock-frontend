@@ -77,5 +77,5 @@ test("labels name the provider, adjustment and price data date, and flag stale o
   assert.equal(failed.retry, true);
   assert.match(failed.notice ?? "", /서버에 연결할 수 없습니다/);
   for (const status of [{ kind: "idle" }, { kind: "loading" }, { kind: "error", code: null, message: "", retryUntil: null }] as const)
-    assert.match(priceLabels(status).emptyNote, /누적 수익률로 흐름/);
+    assert.match(priceLabels(status).emptyNote, /시작값을 100으로 맞춘 누적 수익률/);
 });

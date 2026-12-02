@@ -29,7 +29,6 @@ export function PanelHeading({
       {[
         ["chart", "차트 · 시세"],
         ["info", "종목정보"],
-        ["guide", "분석 안내"],
       ].map(([id, label]) => (
         <button aria-pressed={tab === id} key={id} onClick={() => onSelectTab(id)}>
           {label}

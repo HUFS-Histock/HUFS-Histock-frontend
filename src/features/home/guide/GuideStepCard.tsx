@@ -1,10 +1,8 @@
 import type { InfoType } from "./GuideDetail";
 
-interface CardProps extends Omit<InfoType, "id">{}; 
-
-const GuideStepCard = ({stepNumber, title, description, detail}: CardProps)=>{
+const GuideStepCard = ({id, stepNumber, title, description, detail}: InfoType)=>{
     return (
-        <section id="chart" className="scroll-mt-6 border-t border-line pt-7 sm:pt-8">
+        <section id={id} className="scroll-mt-6 border-t border-line pt-7 sm:pt-8">
             <div className="grid items-start gap-5 lg:grid-cols-[1fr_1.1fr] xl:gap-12">
                 <div>
                     <p className="text-xs font-bold text-accent">{stepNumber}</p>
@@ -17,4 +15,4 @@ const GuideStepCard = ({stepNumber, title, description, detail}: CardProps)=>{
     )
 }
 
-export default GuideStepCard; 
+export default GuideStepCard;

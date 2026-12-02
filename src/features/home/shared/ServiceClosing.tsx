@@ -6,7 +6,7 @@ type ServiceClosingProps = {
 
 export default function ServiceClosing({
   title = "같은 차트도, 과거를 알면 다르게 보입니다.",
-  description = "지금 히스톡에서 나의 관심종목을 살펴보세요.",
+  description = "지금 히스톡에서 SPY와 닮았던 과거 시장을 살펴보세요.",
   footnote = "과거의 통계는 투자 판단을 돕는 참고 자료이며, 미래 수익을 보장하지 않습니다.",
 }: ServiceClosingProps) {
   return (

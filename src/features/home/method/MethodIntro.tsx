@@ -1,3 +1,5 @@
+import { analysisExample } from "../shared/analysisExample";
+
 export default function MethodIntro() {
   return (
     <section className="bg-surface">
@@ -18,14 +20,14 @@ export default function MethodIntro() {
         <aside className="rounded-xl bg-white p-6 sm:p-7">
           <h2 className="text-lg font-bold">분석의 기준</h2>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 text-sm sm:gap-x-8">
-            <dt className="text-muted">데이터</dt>
+            <dt className="text-muted">분석 입력</dt>
             <dd>배당·분할 보정 일별 데이터</dd>
             <dt className="text-muted">비교 구간</dt>
             <dd className="font-semibold">기준일까지 20거래일</dd>
             <dt className="text-muted">표시 사례</dt>
-            <dd>상위 5개 · 위험 통계 10개</dd>
-            <dt className="text-muted">예시 기준일</dt>
-            <dd>2026.11.02 · SPY · USD</dd>
+            <dd>상위 최대 5개 · 위험 통계 최대 10개</dd>
+            <dt className="text-muted">분석 예시</dt>
+            <dd>{analysisExample.label}</dd>
           </dl>
         </aside>
       </div>
