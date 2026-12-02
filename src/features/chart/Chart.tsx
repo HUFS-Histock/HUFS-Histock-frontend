@@ -33,7 +33,7 @@ export function Chart({
   title,
   averages = false,
   resetKey = 0,
-  emptyNote = "가격·거래량 데이터가 없어 분석 API의 누적 수익률로 흐름만 표시합니다.",
+  emptyNote = "가격·거래량 데이터가 없어 시작값을 100으로 맞춘 누적 수익률을 표시합니다.",
 }: Props) {
   const clipId = useId();
   const drag = useRef<{ id: number; x: number; start: number; key: string } | null>(null);
@@ -202,6 +202,11 @@ export function Chart({
             ))}
         </div>
       )}
+      {!candles && (
+        <div className="volume-unavailable" data-testid="volume-unavailable">
+          {emptyNote}
+        </div>
+      )}
       <svg
         data-zoom-plot="price"
         onPointerDown={beginDrag}
@@ -332,11 +337,7 @@ export function Chart({
             {index !== null && <path d={`M${x(index)} 1V97`} stroke="#b9bec8" strokeDasharray="4 4" pointerEvents="none" />}
           </svg>
         </>
-      ) : (
-        <div className="volume-unavailable" data-testid="volume-unavailable">
-          {emptyNote}
-        </div>
-      )}
+      ) : null}
       <svg viewBox={`0 0 ${width} 26`} role="img" aria-label={`${title} 날짜 축`}>
         <defs><clipPath id={`${clipId}-dates`}><rect width={width - 72} height="26" /></clipPath></defs>
         <g clipPath={zoomed ? `url(#${clipId}-dates)` : undefined}>

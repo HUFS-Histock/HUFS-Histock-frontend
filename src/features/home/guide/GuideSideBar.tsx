@@ -6,7 +6,7 @@ const GuideSideBar = ()=>{
             <nav className="rounded-lg bg-panel p-4 lg:sticky lg:top-6 lg:bg-transparent lg:p-0" aria-label="가이드 목차">
                 <p className="mb-2 text-sm font-bold">이용 가이드</p>
                 <ol className="grid grid-cols-2 gap-1 lg:grid-cols-1">
-                <li><a className="block rounded-md px-3 py-2 text-sm text-muted hover:bg-mint hover:text-accent focus-visible:bg-mint" href="#search">01 종목 찾기</a></li>
+                <li><a className="block rounded-md px-3 py-2 text-sm text-muted hover:bg-mint hover:text-accent focus-visible:bg-mint" href="#spy">01 SPY 확인하기</a></li>
                 <li><a className="block rounded-md px-3 py-2 text-sm text-muted hover:bg-mint hover:text-accent focus-visible:bg-mint" href="#chart">02 차트 살펴보기</a></li>
                 <li><a className="block rounded-md px-3 py-2 text-sm text-muted hover:bg-mint hover:text-accent focus-visible:bg-mint" href="#compare">03 과거 비교하기</a></li>
                 <li><a className="block rounded-md px-3 py-2 text-sm text-muted hover:bg-mint hover:text-accent focus-visible:bg-mint" href="#indicators">04 보조지표 읽기</a></li>
@@ -20,4 +20,4 @@ const GuideSideBar = ()=>{
     )
 }
 
-export default GuideSideBar; 
+export default GuideSideBar;

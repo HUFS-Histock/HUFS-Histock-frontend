@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Case } from "../../lib/api";
 import { PanelHeading } from "./PanelHeading";
 import { InfoPage } from "./InfoPage";
-import { GuidePage } from "./GuidePage";
 import { ChartToolbar } from "../chart/ChartToolbar";
 import { CaseStrip } from "../chart/CaseStrip";
 import { Chart } from "../chart/Chart";
@@ -99,8 +98,6 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
         />
         {tab === "info" && !chart.selected ? (
           <InfoPage />
-        ) : tab === "guide" && !chart.selected ? (
-          <GuidePage />
         ) : (
           <div className="panel-body">
             <ChartToolbar

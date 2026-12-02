@@ -84,7 +84,7 @@ export function fetchedText(fetchedAt: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const RELATIVE_FLOW = "분석 API의 누적 수익률로 흐름만 표시합니다.";
+const RELATIVE_FLOW = "시작값을 100으로 맞춘 누적 수익률을 표시합니다.";
 
 export type PriceLabels = {
   /** 차트 위 출처 배지. */
