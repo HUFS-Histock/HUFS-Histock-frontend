@@ -1,19 +1,24 @@
-import GuideSideBar from "./GuideSideBar";
-import ServiceClosing from "../shared/ServiceClosing";
-import GuideIntro from "./GuideIntro";
+import { useEffect } from "react";
 import GuideDetail from "./GuideDetail";
+import GuideIntro from "./GuideIntro";
+import GuideSideBar from "./GuideSideBar";
 
 const Guide = () => {
+  // 다른 화면의 링크(/guide#chart)나 주소 직접 입력으로 들어오면 브라우저 기본 앵커 이동이 일어나지 않으므로,
+  // 처음 그린 뒤 한 번 해당 단계로 옮긴다. 목차 링크는 브라우저 기본 이동(부드러운 스크롤)을 그대로 쓴다.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
+  }, []);
   return (
-    <div className="guide-page">
+    <div className="portal-page guide-page">
       <GuideIntro />
-      <div className="mx-auto w-[90%] max-w-348 grid gap-7 py-9 sm:py-12 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-12">
+      <div className="portal-guide">
         <GuideSideBar />
         <GuideDetail />
       </div>
-      <ServiceClosing />
     </div>
-  )
-}
+  );
+};
 
 export default Guide;

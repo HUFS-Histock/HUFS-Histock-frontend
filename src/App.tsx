@@ -1,20 +1,36 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import Home from "./features/home/Home";
 import Service from "./features/service/Service";
 import Guide from "./features/home/guide/Guide";
 import Method from "./features/home/method/Method";
 import HomeLayOut from "./features/home/HomeLayout";
 
+/** 메뉴·링크로 다른 화면에 들어가면 맨 위에서 시작한다. 뒤로 가기는 브라우저 복원에 맡기고, #앵커는 해당 화면이 처리한다. */
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  const type = useNavigationType();
+  useEffect(() => {
+    if (type !== "POP" && !hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname, hash, type]);
+  return null;
+}
+
 export default function App() {
   return (
-    <Routes>
-      <Route element={<HomeLayOut/>}>
-        <Route path="/" element={<Home/>}/>
-        <Route path="/guide" element={<Guide/>}/>
-        <Route path="/method" element={<Method/>}/>
-      </Route>
-      <Route path="/index.html" element={<Navigate to="/" replace />} />
-      <Route path="/service" element={<Service/>}/>
-    </Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route element={<HomeLayOut/>}>
+          <Route path="/" element={<Home/>}/>
+          <Route path="/guide" element={<Guide/>}/>
+          <Route path="/method" element={<Method/>}/>
+        </Route>
+        <Route path="/index.html" element={<Navigate to="/" replace />} />
+        <Route path="/service" element={<Service/>}/>
+        {/* 없는 주소는 빈 화면 대신 홈으로 보낸다(운영 Caddy는 모든 경로에 index.html을 준다). */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   );
 }

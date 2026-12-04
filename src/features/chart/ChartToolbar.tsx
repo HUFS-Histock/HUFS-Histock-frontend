@@ -28,8 +28,13 @@ export function ChartToolbar({
   const [draft, setDraft] = useState<Indicator[]>(enabled);
   const pickerButton = useRef<HTMLButtonElement>(null);
   const closePicker = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (picker) closePicker.current?.focus();
+    // Escape처럼 선택창 바깥에서 닫혀 포커스가 사라졌으면 여는 버튼으로 돌려준다(× 버튼과 같은 동작).
+    else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body))
+      pickerButton.current?.focus();
+    wasOpen.current = picker;
   }, [picker]);
   const close = () => {
     onTogglePicker(false);

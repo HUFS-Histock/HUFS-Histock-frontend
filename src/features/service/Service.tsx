@@ -23,8 +23,8 @@ export default function Service() {
   const chart = useChartView(prices, analysis.result, displayDate);
   return (
     <>
-      <SiteHeader />
-      <div className="layout page-enter">
+      <SiteHeader instrument />
+      <div className="layout">
         <InstrumentSidebar prices={prices} displayDate={chart.displayDate} />
         <WorkspacePanel analysis={analysis} chart={chart} prices={prices} />
       </div>

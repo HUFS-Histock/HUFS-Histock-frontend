@@ -167,6 +167,8 @@ test("Escape closes only the indicator picker when it is open, then leaves the c
   await page.keyboard.press("Escape");
   await expect(page.locator("#indicator-picker")).toHaveCount(0);
   await expect(page.getByTestId("chart")).toHaveCount(2);
+  // 키보드 사용자가 위치를 잃지 않도록 포커스는 선택창을 연 버튼으로 돌아온다.
+  await expect(page.getByRole("button", { name: /보조지표/ }).first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chart")).toHaveCount(1);
 });
@@ -226,4 +228,58 @@ test("date input announces the available range and the latest analysable date", 
   await expect(input).toHaveAttribute("min", health.date_start);
   await expect(input).toHaveAttribute("max", health.date_end);
   await expect(input).toHaveAccessibleDescription(new RegExp(`분석 가능 ${health.date_start} ~ ${health.date_end}\\(최신\\)`));
+});
+
+test("leaving /service and coming back keeps the last analysis without re-sending health, methods or search; a reload starts over", async ({ page }) => {
+  // Phase 9: 라우팅 도입 후 분석 화면이 다시 마운트돼도, 페이지를 연 동안은 단일 화면이던 때처럼 마지막 분석과 서버 정보를 유지한다.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const counts = track(page);
+  const analysisCounts = () => ({ health: counts.health, methods: counts.methods, search: counts.search });
+  await page.goto("/service");
+  await openAnalysis(page);
+  await settle(page);
+  await analyze(page, "2020-03-16");
+  await settle(page);
+  await expect(page.locator(".result-caption")).toContainText("2020-03-16");
+  const before = analysisCounts();
+  expect(before).toEqual({ health: 1, methods: 1, search: 2 });
+
+  // 결과 안의 '분석 방법 보기' → 분석 방법 화면(본문 id는 하나) → 브라우저 뒤로 가기
+  await page.locator(".result-caption").getByRole("link", { name: "분석 방법 보기" }).click();
+  await expect(page).toHaveURL("/method");
+  await expect(page.locator("#main")).toHaveCount(1);
+  await page.goBack();
+  await expect(page).toHaveURL("/service");
+  await openAnalysis(page);
+  await expect(page.locator(".result-caption")).toContainText("2020-03-16");
+  await expect(page.getByLabel("분석 기준일", { exact: true })).toHaveValue("2020-03-16");
+  expect(analysisCounts()).toEqual(before);
+
+  // 머리글의 HISTOCK 로고와 주 메뉴 '홈'은 새로고침 없이 홈으로 간다. 홈은 같은 서버 정보 캐시를 쓰고, 메뉴 '시장 분석'으로 다시 들어와도 같다.
+  const menu = page.getByRole("navigation", { name: "주 메뉴" });
+  for (const home of [page.locator(".site-header").getByRole("link", { name: /^HISTOCK$/ }), menu.getByRole("link", { name: "홈", exact: true })]) {
+    await home.click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByTestId("home-data-date")).toContainText("까지 분석 가능");
+    await menu.getByRole("link", { name: "시장 분석", exact: true }).click();
+    await expect(page).toHaveURL("/service");
+    await openAnalysis(page);
+    await expect(page.locator(".result-caption")).toContainText("2020-03-16");
+  }
+  expect(analysisCounts()).toEqual(before);
+
+  // 없는 주소는 빈 화면 대신 홈으로 간다(새 페이지 로드라 홈이 서버 정보를 한 번 받는다).
+  await page.goto("/no-such-page");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: /SPY 20거래일 흐름/ })).toBeVisible();
+  await expect(page.getByTestId("home-data-date")).toContainText("까지 분석 가능");
+
+  // 새로고침(새 페이지 로드)하면 처음부터 다시 받는다.
+  const reloaded = analysisCounts();
+  await page.goto("/service");
+  await openAnalysis(page);
+  await settle(page);
+  expect(analysisCounts()).toEqual({ health: reloaded.health + 1, methods: reloaded.methods + 1, search: reloaded.search + 1 });
+  expect(errors).toEqual([]);
 });

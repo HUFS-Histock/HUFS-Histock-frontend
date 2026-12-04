@@ -1,18 +1,24 @@
-import type { InfoType } from "./GuideDetail";
+import type { ReactNode } from "react";
 
-const GuideStepCard = ({id, stepNumber, title, description, detail}: InfoType)=>{
-    return (
-        <section id={id} className="scroll-mt-6 border-t border-line pt-7 sm:pt-8">
-            <div className="grid items-start gap-5 lg:grid-cols-[1fr_1.1fr] xl:gap-12">
-                <div>
-                    <p className="text-xs font-bold text-accent">{stepNumber}</p>
-                    <h2 className="mt-2 text-xl leading-snug font-bold sm:text-2xl">{title}</h2>
-                    <p className="mt-3 max-w-md leading-relaxed text-muted">{description}</p>
-                </div>
-                {detail}
-            </div>
-        </section>
-    )
+export interface InfoType {
+  id: string;
+  stepNumber: string;
+  title: string;
+  description: string;
+  detail: ReactNode;
 }
+
+const GuideStepCard = ({ id, stepNumber, title, description, detail }: InfoType) => {
+  return (
+    <section id={id} className="portal-step" aria-labelledby={`${id}-title`}>
+      <div>
+        <p className="portal-step-number">{stepNumber}</p>
+        <h2 id={`${id}-title`}>{title}</h2>
+        <p>{description}</p>
+      </div>
+      {detail}
+    </section>
+  );
+};
 
 export default GuideStepCard;

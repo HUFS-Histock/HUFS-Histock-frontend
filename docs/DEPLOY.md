@@ -1,5 +1,7 @@
 # 배포 · 백엔드 연동 가이드
 
+> **참고(2026-12-04):** 이 문서는 2026-11-13의 초기 배포 계획(Vercel/Render)이다. 현재 실제 배포는 AI 저장소 `deploy/oracle` 브랜치의 Oracle Cloud 구성(Caddy + Docker Compose)이며, 절차는 그 브랜치의 `deploy/oracle/README.md`와 작업 공간의 `HANDOFF.md`를 따른다.
+
 프론트(Vercel) → 백엔드(Render 등) → 연결(vercel.json rewrites) 3단계 구조.
 GitHub Actions 워크플로우는 필요 없다 — Vercel은 Git 연동으로 main push마다 자동 배포하고,
 PR마다 프리뷰 URL을 만든다.

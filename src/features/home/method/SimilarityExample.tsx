@@ -1,56 +1,17 @@
-import { percent } from "../../../lib/format";
-import { analysisExample } from "../shared/analysisExample";
-
-const similarCases = analysisExample.cases;
+import { analysisExample as ex } from "../shared/analysisExample";
+import { CaseTable } from "../shared/CaseTable";
 
 export default function SimilarityExample() {
   return (
-    <section className="bg-panel">
-      <div className="mx-auto w-[90%] max-w-348 py-9 sm:py-12">
-        <h2 className="text-2xl leading-snug font-bold tracking-tight sm:text-[1.875rem]">유사도와 이후의 결과는 다릅니다</h2>
-        <p className="mt-2 leading-relaxed text-muted">닮은 차트도 결과는 달랐습니다. 수익률과 최대낙폭을 나란히 비교해 보세요.</p>
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1fr_2.05fr] lg:gap-6">
-          <div className="rounded-xl bg-mint p-5 sm:p-6">
-            <p className="text-sm text-copy">유사도 점수 예시</p>
-            <p className="mt-2 text-4xl font-extrabold tabular-nums text-accent">{similarCases[0].similarity.toFixed(3)}</p>
-            <p className="mt-3 text-xl leading-snug font-bold">유사도는 차트가 닮은 정도를 나타냅니다.</p>
-            <p className="mt-4 text-sm leading-relaxed text-copy">같은 분석 안에서 사례를 비교하는 데 참고하고, 이후의 결과도 함께 확인하세요.</p>
-          </div>
-          <figure className="min-w-0">
-            <div className="rounded-xl bg-white px-2 py-2 sm:px-4">
-              <table className="w-full border-separate border-spacing-y-1 text-left text-sm tabular-nums">
-                <thead className="text-xs text-muted">
-                  <tr>
-                    <th className="px-2 pt-1 pb-2 font-medium" scope="col">기준일</th>
-                    <th className="px-2 pt-1 pb-2 font-medium text-center" scope="col">유사도</th>
-                    <th className="px-2 pt-1 pb-2 font-medium text-center" scope="col">이후 20거래일 수익률</th>
-                    <th className="px-2 pt-1 pb-2 font-medium text-center" scope="col">최대낙폭</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {similarCases.map(({ date, similarity, returnRate, maxDrawdown }, index) => {
-                    const highlighted = index === 0;
-                    const cellBorder = index > 0 && index < similarCases.length - 1 ? "border-b border-line " : "";
-                    const returnColor = returnRate < 0 ? "text-down" : "text-up";
-
-                    return (
-                      <tr key={date} className={highlighted ? "bg-mint" : "bg-white"}>
-                        <th className={`${cellBorder}rounded-l-md px-2 py-2.5 text-left ${highlighted ? "font-bold" : "font-medium"}`} scope="row">
-                          {date}
-                        </th>
-                        <td className={`${cellBorder}px-2 py-2.5 text-center font-semibold`}>{similarity.toFixed(3)}</td>
-                        <td className={`${cellBorder}px-2 py-2.5 text-center font-semibold ${returnColor}`}>{percent(returnRate, true)}</td>
-                        <td className={`${cellBorder}rounded-r-md px-2 py-2.5 text-center text-down`}>{percent(maxDrawdown)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <figcaption className="mt-3 text-xs text-muted">분석 결과 예시 · {analysisExample.label} · 표시 5개 / 위험 통계 10개</figcaption>
-          </figure>
-        </div>
+    <section className="portal-section" aria-labelledby="method-similarity">
+      <div className="portal-section-head">
+        <h2 id="method-similarity">유사도와 이후의 결과는 다릅니다</h2>
+        <small>예시 · {ex.label} · {ex.source}</small>
       </div>
+      <p className="portal-lead">
+        닮은 차트도 결과는 달랐습니다. 유사도는 흐름이 닮은 정도이며, 같은 분석 안에서 사례를 비교하는 데 참고합니다. 수익률과 최대낙폭을 함께 확인하세요.
+      </p>
+      <CaseTable caption={`유사도와 이후 20거래일 결과 · ${ex.label}(예시) · 표시 5개 / 위험 통계 ${ex.neighbors}개`} />
     </section>
   );
 }

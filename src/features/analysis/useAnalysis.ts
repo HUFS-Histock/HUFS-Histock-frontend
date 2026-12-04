@@ -1,27 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  parseHealth,
-  parseMethods,
-  parseSnapshot,
-  request,
-  search,
-} from "../../lib/api";
+import { ApiError, parseSnapshot, request, search } from "../../lib/api";
 import type { Analysis, Health, Methods, Snapshot } from "../../lib/api";
-import { abortable, cachedRequest } from "../../lib/cachedRequest";
+import { abortable } from "../../lib/cachedRequest";
 import type { Indicator } from "./indicators";
+import { healthCache, methodsCache } from "./serverInfo";
 
-/**
- * AI 상태(health) 재사용 시간. 날짜 범위·기본 날짜 표시용이며 AI 데이터는 하루 단위로 갱신된다.
- * 분석 요청 자체는 백엔드가 매번 자기 캐시(30초)로 범위를 검증하므로, 이 값이 조금 오래돼도 잘못된 분석이 허용되지 않는다.
- * 무효화: 분석·상태 요청 실패(다음 요청·재시도에서 새로 받음), 분석 결과 날짜가 알고 있던 최신일보다 늦을 때.
- */
-export const HEALTH_TTL_MS = 5 * 60 * 1000;
-/** 분석 방식 목록은 AI 서버 버전에 고정된 값이라 페이지를 연 동안 한 번만 받는다(실패하면 다음 요청에서 다시). */
-const METHODS_TTL_MS = Number.POSITIVE_INFINITY;
+export { HEALTH_TTL_MS } from "./serverInfo";
 
 export type AnalysisRequest = { date: string; method: string };
 export type AnalysisStatus = "idle" | "loading" | "success" | "error";
+
+/**
+ * 분석 화면(/service)은 라우팅으로 나갔다 들어오면 다시 마운트된다. 단일 화면이던 때처럼 페이지를 연 동안에는
+ * 마지막으로 성공한 분석을 유지해, 돌아왔을 때 같은 결과를 보여 주고 search를 다시 보내지 않는다(health·methods는 serverInfo 캐시).
+ * 진행 중이거나 실패한 상태는 보관하지 않는다(다시 들어오면 새로 요청). 새로고침하면 모두 처음부터 받는다.
+ */
+type AnalysisSession = {
+  health: Health;
+  methods: Methods;
+  result: Analysis;
+  date: string;
+  method: string;
+  source: "live" | "snapshot";
+  requested: AnalysisRequest | null;
+  lastSuccessDate: string | null;
+  enabled: Indicator[];
+};
+let lastSession: AnalysisSession | null = null;
 
 // 개발용 저장본은 개발 서버에서만 받는다(운영 빌드에는 포함되지 않아 요청해도 404). StrictMode 재실행에도 한 번만 요청.
 let snapshotRequest: Promise<Snapshot> | null = null;
@@ -41,29 +46,23 @@ function loadSnapshot(): Promise<Snapshot> {
  * - lastSuccessDate: 마지막으로 성공한 분석 기준일(차트가 실패·진행 중에 유지하는 날짜)
  */
 export function useAnalysis() {
+  // 마운트할 때 한 번만 읽는다. 이후 상태는 이 화면이 관리한다.
+  const [restored] = useState(() => lastSession);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [health, setHealth] = useState<Health | null>(null);
-  const [methods, setMethods] = useState<Methods | null>(null);
-  const [result, setResult] = useState<Analysis | null>(null);
-  const [date, setDate] = useState(""),
-    [method, setMethod] = useState("hybrid");
-  const [source, setSource] = useState<"live" | "snapshot">("live");
+  const [health, setHealth] = useState<Health | null>(restored?.health ?? null);
+  const [methods, setMethods] = useState<Methods | null>(restored?.methods ?? null);
+  const [result, setResult] = useState<Analysis | null>(restored?.result ?? null);
+  const [date, setDate] = useState(restored?.date ?? ""),
+    [method, setMethod] = useState(restored?.method ?? "hybrid");
+  const [source, setSource] = useState<"live" | "snapshot">(restored?.source ?? "live");
   const [error, setError] = useState(""),
-    [busy, setBusy] = useState(true);
-  const [requested, setRequested] = useState<AnalysisRequest | null>(null);
-  const [lastSuccessDate, setLastSuccessDate] = useState<string | null>(null);
+    [busy, setBusy] = useState(!restored);
+  const [requested, setRequested] = useState<AnalysisRequest | null>(restored?.requested ?? null);
+  const [lastSuccessDate, setLastSuccessDate] = useState<string | null>(restored?.lastSuccessDate ?? null);
   /** 서버가 Retry-After로 알려 준 재시도 가능 시각(밀리초). 그 전까지 재시도·분석 버튼을 막는다(자동 재시도 없음). */
   const [retryUntil, setRetryUntil] = useState<number | null>(null);
-  const [enabled, setEnabled] = useState<Indicator[]>([
-    "volatility",
-    "crash",
-    "returns",
-  ]);
-  const [healthCache] = useState(() =>
-    cachedRequest(() => request("/api/v1/analysis/health", parseHealth), HEALTH_TTL_MS),
-  );
-  const [methodsCache] = useState(() =>
-    cachedRequest(() => request("/api/v1/analysis/methods", parseMethods), METHODS_TTL_MS),
+  const [enabled, setEnabled] = useState<Indicator[]>(
+    restored?.enabled ?? ["volatility", "crash", "returns"],
   );
   const activeRequest = useRef<{ controller: AbortController; key: string } | null>(null);
   /** 직전 요청이 실패했으면 다음 요청(재시도 포함)은 AI 상태를 새로 받는다. */
@@ -136,6 +135,16 @@ export function useAnalysis() {
     setLastSuccessDate(snapshot.analysis.query.date);
   }
 
+  const status: AnalysisStatus = busy ? "loading" : error ? "error" : result ? "success" : "idle";
+  // 화면을 떠날 때 보관할 상태: 성공한 결과를 보고 있을 때만(진행 중·실패면 다음 진입에서 새로 요청).
+  const session = useRef<AnalysisSession | null>(null);
+  useEffect(() => {
+    session.current =
+      status === "success" && health && methods && result
+        ? { health, methods, result, date, method, source, requested, lastSuccessDate, enabled }
+        : null;
+  });
+
   useEffect(() => {
     let active = true;
     if (import.meta.env.DEV)
@@ -145,14 +154,13 @@ export function useAnalysis() {
         })
         // 저장본은 선택 사항이다. 없으면 '저장된 예시 보기'와 개발용 시세 대안만 사라진다.
         .catch(() => undefined);
-    void load();
+    if (!restored) void load();
     return () => {
       active = false;
       activeRequest.current?.controller.abort();
+      lastSession = session.current;
     };
   }, []);
-
-  const status: AnalysisStatus = busy ? "loading" : error ? "error" : result ? "success" : "idle";
 
   return {
     snapshot,

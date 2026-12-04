@@ -255,7 +255,11 @@ test("controlled loading, 429 error and retry; empty cases; malformed API reject
     await request.get(`/api/v1/analysis/search?date=${health.date_end}`)
   ).json();
   let mode = "error";
+  // 첫 오류 응답은 로딩 안내를 확인할 때까지 보류한다(첫 분석은 화면을 열자마자 시작되므로 클릭 대기 시간과 무관하게 로딩 상태를 관찰).
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/v1/analysis/search?**", async (route) => {
+    if (mode === "error") await held;
     await new Promise((resolve) => setTimeout(resolve, 350));
     await route.fulfill({
       status: mode === "error" ? 429 : 200,
@@ -270,6 +274,7 @@ test("controlled loading, 429 error and retry; empty cases; malformed API reject
   await page.goto("/service");
   await openAnalysis(page);
   await expect(page.getByRole("status")).toContainText("찾고 있어요");
+  release();
   await expect(page.getByRole("alert")).toContainText("요청이 많습니다");
   await expect(page.getByTestId("volatility")).toHaveCount(0);
   await expect(page.locator("footer")).toContainText("분석: 미제공");
