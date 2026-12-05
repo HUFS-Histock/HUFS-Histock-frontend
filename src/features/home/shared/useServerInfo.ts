@@ -7,8 +7,9 @@ import { healthCache, methodsCache } from "../../analysis/serverInfo";
  * 화면을 오가도 health·methods를 다시 보내지 않는다. 실패하면 예시 값만 보여 준다(자동 재시도 없음).
  */
 export function useServerInfo() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [methods, setMethods] = useState<Methods | null>(null);
+  // 이미 받아 둔 값이 있으면 첫 그림부터 쓴다(화면 전환 중에는 effect가 전환이 끝난 뒤 실행된다).
+  const [health, setHealth] = useState<Health | null>(() => healthCache.peek() ?? null);
+  const [methods, setMethods] = useState<Methods | null>(() => methodsCache.peek() ?? null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;

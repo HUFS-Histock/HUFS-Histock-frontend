@@ -23,6 +23,13 @@ export function cachedRequest<T>(fetcher: () => Promise<T>, ttlMs: number, now: 
       request.then(clear, clear);
       return request;
     },
+    /**
+     * 유효기간 안의 저장값을 요청 없이 바로 돌려준다(없으면 undefined).
+     * 화면 전환(View Transition) 중에는 effect가 전환이 끝난 뒤에 실행되므로, 들어오는 화면의 첫 그림을 캐시로 그릴 때 쓴다.
+     */
+    peek(): T | undefined {
+      return value && now() - value.at < ttlMs ? value.data : undefined;
+    },
     /** 저장된 값을 버린다(진행 중 요청은 그대로). */
     invalidate() {
       value = null;
@@ -87,6 +94,11 @@ export function keyedRequest<A, T>(
       };
       request.then(clear, clear);
       return request;
+    },
+    /** 유효기간 안의 저장값을 요청 없이 바로 돌려준다(없으면 undefined). 최근 사용 순서는 바꾸지 않는다. */
+    peek(args: A): T | undefined {
+      const hit = values.get(keyOf(args));
+      return hit && now() - hit.at < ttlMs ? hit.data : undefined;
     },
     /** 저장된 값을 모두 버린다(진행 중 요청은 그대로). */
     clear() {

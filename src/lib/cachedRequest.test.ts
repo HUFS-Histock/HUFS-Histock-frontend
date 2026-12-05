@@ -101,3 +101,33 @@ test("keyed cache drops failures and keeps only the most recently used entries",
   cache.clear();
   assert.equal(await cache.get("a"), "a6");
 });
+
+test("peek returns only a fresh stored value and never sends a request", async () => {
+  let clock = 0, calls = 0;
+  const cache = cachedRequest(async () => ++calls, 1000, () => clock);
+  assert.equal(cache.peek(), undefined, "받기 전에는 없다");
+  const pending = cache.get();
+  assert.equal(cache.peek(), undefined, "진행 중인 요청은 저장값이 아니다");
+  await pending;
+  assert.equal(cache.peek(), 1);
+  clock = 1000;
+  assert.equal(cache.peek(), undefined, "유효기간이 지나면 없다");
+  cache.invalidate();
+  assert.equal(cache.peek(), undefined);
+  assert.equal(calls, 1, "peek는 요청을 보내지 않는다");
+});
+
+test("keyed peek returns a fresh value per key without reordering or requesting", async () => {
+  let clock = 0, calls = 0;
+  const cache = keyedRequest(async (k: string) => `${k}${++calls}`, (k) => k, 1000, 2, () => clock);
+  await cache.get("a");
+  await cache.get("b");
+  assert.equal(cache.peek("a"), "a1");
+  assert.equal(cache.peek("c"), undefined);
+  await cache.get("c"); // 최대 2개: peek가 a를 최근으로 옮기지 않으므로 a가 지워진다
+  assert.equal(cache.peek("a"), undefined);
+  assert.equal(cache.peek("b"), "b2");
+  clock = 1000;
+  assert.equal(cache.peek("b"), undefined, "유효기간이 지나면 없다");
+  assert.equal(calls, 3, "peek는 요청을 보내지 않는다");
+});

@@ -2426,8 +2426,53 @@
   }
 }
 
+/* 홈·이용 가이드·분석 방법 화면 전환(팀원 구현 1cdef71을 위아래 방향으로 바꿔 복구). 머리글·메뉴·바닥글은 그대로 두고
+   본문(main)만 움직인다: 이전 본문은 10px 위로 올라가며 사라지고, 새 본문은 16px 아래에서 올라오며 나타난다(좌우 이동 없음).
+   @scope (:root) 안에서는 html에 붙는 ::view-transition-* 가 맞지 않으므로 바깥에 둔다. */
+html:has(.portal-shell) {
+  view-transition-name: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html:has(.guide-page) {
     scroll-behavior: smooth;
+  }
+
+  /* View Transition 미지원 브라우저: 새로 만든 본문이 아래에서 올라오며 나타난다. */
+  .portal-shell .page-enter {
+    animation: page-appear 380ms ease-out;
+  }
+
+  ::view-transition-old(.page-rise) {
+    animation: page-rise-out 240ms ease-in both;
+  }
+
+  ::view-transition-new(.page-rise) {
+    animation: page-appear 380ms ease-out both;
+  }
+}
+
+::view-transition-group(.page-rise) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.page-rise),
+  ::view-transition-new(.page-rise) {
+    animation: none;
+  }
+}
+
+@keyframes page-appear {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes page-rise-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
   }
 }
