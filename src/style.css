@@ -2352,6 +2352,78 @@
       padding: 8px;
     }
   }
+  /* 데이터 신뢰성(Phase 12-B): 갱신 보류·지표 지연 안내, 실제 관측일, 홈 최신 분석의 불러오기·실패·미확정 상태 */
+  .data-notice ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+  .data-notice.info {
+    background: #eef5ff;
+    color: #2f557f;
+  }
+  .portal-overview > .data-notice {
+    margin: 0 0 12px;
+  }
+  .obs-note {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .obs-note.warning {
+    color: #795b20;
+  }
+  .portal-overview > .obs-note {
+    margin: -4px 0 12px;
+  }
+  .obs-date {
+    margin-left: 4px;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .portal-compare td.pending {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .portal-compare .obs-date {
+    display: block;
+    margin: 2px 0 0;
+  }
+  .analysis-section > .data-notice {
+    margin: 0 0 12px;
+  }
+  .portal-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0 0 16px;
+    padding: 12px 14px;
+  }
+  .portal-error p {
+    flex: 1 1 260px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .path-chart-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 240px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #f8f9fb;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+  .path-chart-empty .loading {
+    min-height: 0;
+    padding: 0;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

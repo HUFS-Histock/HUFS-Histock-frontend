@@ -8,6 +8,7 @@ import type {
 } from "../../lib/api";
 import type { Indicator } from "./indicators";
 import { AnalysisPanel } from "./AnalysisPanel";
+import { DataQualityNotice } from "./DataQualityNotice";
 import { methodLabel } from "./methods";
 import { useSecondsLeft } from "../../lib/useSecondsLeft";
 
@@ -128,13 +129,7 @@ export function AnalysisSection({
           </button>
         )}
       </form>
-      {health?.stale && source === "live" && (
-        <p className="notice">
-          데이터 갱신 지연 · {health.data_date} 기준 (
-          {health.business_days_behind}거래일 지연). 오늘 시세를 반영한 분석이
-          아닙니다.
-        </p>
-      )}
+      {source === "live" && <DataQualityNotice health={health} />}
       {busy && (
         <div role="status" className="loading">
           <span className="spinner" />

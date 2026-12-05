@@ -341,3 +341,83 @@ test("core validation stays strict with absent explain, fewer than five cases an
     parseAnalysis({ ...good, risk: { ...good.risk, crash_prob: 1.4 } }),
   );
 });
+
+// Phase 12-B: 지표별 실제 관측일(query.inputs_asof)과 데이터 신뢰성(health.data_quality)은 설명용 선택 필드다.
+const asof = (date = "2026-11-02") => ({
+  date,
+  status: "delayed",
+  series: [
+    { key: "vix", label: "VIX", obs_date: "2026-10-30", lag: 1, allowed: 2, status: "delayed" },
+    { key: "dgs2", label: "2년 금리", obs_date: "2026-11-02", lag: 0, allowed: 3, status: "ok" },
+  ],
+  cpi: { ref_month: "2026-09", release: "2026-10-14" },
+  features: { vix: "2026-10-30", rv20: "2026-11-02", cpi: "2026-10-14" },
+});
+const healthBody = (data_quality?: unknown) => ({
+  status: "ok",
+  date_start: "2008-03-28",
+  date_end: "2026-11-02",
+  data_date: "2026-11-02",
+  stale: false,
+  business_days_behind: 0,
+  ...(data_quality === undefined ? {} : { data_quality }),
+});
+
+test("observation dates parse when they belong to the query date and never reach past it", () => {
+  const base = fixture();
+  const parsed = parseAnalysis({ ...base, query: { ...base.query, inputs_asof: asof() } });
+  assert.equal(parsed.query.inputs_asof?.status, "delayed");
+  assert.deepEqual(parsed.query.inputs_asof?.series.map((s) => [s.key, s.obs_date, s.lag, s.status]), [
+    ["vix", "2026-10-30", 1, "delayed"],
+    ["dgs2", "2026-11-02", 0, "ok"],
+  ]);
+  assert.deepEqual(parsed.query.inputs_asof?.cpi, { ref_month: "2026-09", release: "2026-10-14" });
+  assert.equal(parsed.query.inputs_asof?.features.vix, "2026-10-30");
+  // 다른 날짜의 정보·형식 오류는 그 필드만 버리고 분석은 그대로
+  assert.equal(parseAnalysis({ ...base, query: { ...base.query, inputs_asof: asof("2026-10-30") } }).query.inputs_asof, null);
+  assert.equal(parseAnalysis({ ...base, query: { ...base.query, inputs_asof: "broken" } }).query.inputs_asof, null);
+  assert.equal(parseAnalysis(base).query.inputs_asof, null);
+  const future = asof();
+  future.series[0].obs_date = "2026-11-05";
+  (future.features as Record<string, string>).vix = "2026-11-05";
+  const sanitized = parseAnalysis({ ...base, query: { ...base.query, inputs_asof: future } }).query.inputs_asof!;
+  assert.equal(sanitized.series[0].obs_date, null);
+  assert.equal(sanitized.features.vix, null);
+  const odd = asof();
+  (odd.series as unknown[]).push({ key: "x", status: "exploded" }, "text");
+  assert.equal(parseAnalysis({ ...base, query: { ...base.query, inputs_asof: odd } }).query.inputs_asof?.series.length, 2);
+});
+
+test("health data quality is optional, keeps only known values and never breaks availability", () => {
+  assert.equal(parseHealth(healthBody()).data_quality, null);
+  assert.equal(parseHealth(healthBody({ status: "weird" })).data_quality, null);
+  assert.equal(parseHealth(healthBody("text")).data_quality, null);
+  const held = parseHealth(
+    healthBody({
+      status: "held",
+      active_data_date: "2026-11-02",
+      update_result: "held",
+      last_attempt_at: "2026-11-03T23:31:05",
+      last_success_at: "2026-11-02T23:31:02",
+      candidate_data_date: "2026-11-03",
+      reasons: [{ code: "STALE_INPUTS", message: "허용 지연 초과: VIX 2026-10-29(3거래일 지연, 허용 2)" }, { code: 1 }, "x"],
+      stale_inputs: ["vix", 3],
+      series: [{ key: "vix", label: "VIX", series_id: "VIXCLS", obs_date: "2026-10-29", lag: 3, allowed: 2, status: "stale" }],
+      cpi: { status: "ok", source: "alfred_first_release", matches_training: true, latest_release: "2026-10-14",
+        used_release: "2026-10-14", used_ref_month: "2026-09-01", days_since_release: 19 },
+    }),
+  ).data_quality!;
+  assert.equal(held.status, "held");
+  assert.equal(held.update_result, "held");
+  assert.equal(held.candidate_data_date, "2026-11-03");
+  assert.deepEqual(held.reasons.map((r) => r.code), ["STALE_INPUTS"]);
+  assert.deepEqual(held.stale_inputs, ["vix"]);
+  assert.equal(held.series[0].status, "stale");
+  assert.equal(held.cpi?.matches_training, true);
+  const loose = parseHealth(healthBody({ status: "delayed", last_success_at: "yesterday", update_result: "maybe", cpi: { status: "?" } }))
+    .data_quality!;
+  assert.equal(loose.status, "delayed");
+  assert.equal(loose.last_success_at, null);
+  assert.equal(loose.update_result, null);
+  assert.equal(loose.cpi, null);
+});

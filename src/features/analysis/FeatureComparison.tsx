@@ -1,4 +1,5 @@
-import type { Case } from "../../lib/api";
+import type { Case, InputsAsOf } from "../../lib/api";
+import { featureObsDate } from "./dataQuality";
 import {
   DIFFERENT_SD,
   SIMILAR_SD,
@@ -10,10 +11,10 @@ import {
   sigmaText,
 } from "./evidence";
 
-type Props = { selected: Case; queryDate: string | undefined };
+type Props = { selected: Case; queryDate: string | undefined; asof?: InputsAsOf | null };
 
 /** 선택한 과거 사례와 현재의 시장 지표 비교(cases[].explain.features). */
-export function FeatureComparison({ selected, queryDate }: Props) {
+export function FeatureComparison({ selected, queryDate, asof = null }: Props) {
   const rows = featureRows(selected);
   if (rows.length === 0)
     return (
@@ -41,7 +42,22 @@ export function FeatureComparison({ selected, queryDate }: Props) {
                   {f.label}
                   {featureHint(f.key) && <small> {featureHint(f.key)}</small>}
                 </td>
-                <td data-label="현재">{featureValue(f.key, f.query)}</td>
+                <td data-label="현재">
+                  {featureValue(f.key, f.query)}
+                  {featureObsDate(asof, f.key) && (
+                    <small className="obs-date" data-testid="feature-obs">
+                      {" "}
+                      {featureObsDate(asof, f.key)} 관측
+                    </small>
+                  )}
+                  {f.key === "cpi" && asof?.cpi.release && (
+                    <small className="obs-date">
+                      {" "}
+                      {asof.cpi.ref_month ? `${asof.cpi.ref_month}분 · ` : ""}
+                      {asof.cpi.release} 발표
+                    </small>
+                  )}
+                </td>
                 <td data-label={`과거 ${selected.date}`}>
                   {featureValue(f.key, f.case)}
                 </td>
@@ -80,6 +96,7 @@ export function FeatureComparison({ selected, queryDate }: Props) {
         AI 설명 규칙과 같습니다: {SIMILAR_SD}σ 미만 비슷, {SIMILAR_SD}~{DIFFERENT_SD}σ
         중간, {DIFFERENT_SD}σ 초과 다름. 막대는 0~3σ 눈금이며, 3σ를 넘으면 끝에
         고정됩니다. 표준편차를 계산할 기록이 부족하면 판단하지 않습니다.
+        {asof && " 현재 열의 작은 날짜는 그 지표의 실제 관측일(기준일 값이 아직 게시되지 않아 직전 값을 쓴 경우)과 물가 발표일입니다."}
       </p>
     </div>
   );

@@ -8,15 +8,17 @@ const baseStyle = (page: import("@playwright/test").Page) =>
     menu: document.querySelector(".global-nav")?.getBoundingClientRect().height,
   }));
 
-test("home shares the analysis header and menu, labels its example, and opens the service from its primary link", async ({ page }) => {
+test("home shares the analysis header and menu, shows the server's latest analysis date, and opens the service from its primary link", async ({ page, request }) => {
+  const health = await (await request.get("/api/v1/analysis/health")).json();
   await page.goto("/");
   const heading = page.getByRole("heading", { level: 1, name: /SPY 20거래일 흐름/ });
   await expect(heading).toBeVisible();
   const menu = page.getByRole("navigation", { name: "주 메뉴" });
   await expect(menu.getByRole("link", { name: "홈", exact: true })).toHaveAttribute("aria-current", "page");
   for (const name of ["시장 분석", "이용 가이드", "분석 방법"]) await expect(menu.getByRole("link", { name, exact: true })).toBeVisible();
-  // 예시는 예시라는 사실과 기준일을 밝히고 실시간 시세처럼 보이지 않는다.
-  await expect(page.locator(".portal-status")).toContainText("2026-11-02 기준 · 실시간 시세 아님");
+  // 홈은 고정 예시 대신 서버의 최신 분석을 보여 주고, 기준일을 밝혀 실시간 시세처럼 보이지 않는다.
+  await expect(page.getByTestId("home-analysis-date")).toHaveText(`최신 분석 서버 ${health.date_end} 기준 · 실시간 시세 아님`);
+  await expect(page.getByTestId("home-top-date")).not.toHaveText("—");
   // 홈과 분석 화면은 같은 글꼴·기본 크기·머리글·메뉴 높이를 쓴다(하나의 서비스).
   const homeStyle = await baseStyle(page);
   expect(homeStyle).toEqual({ font: "Arial", size: "14px", header: 76, menu: 48 });
@@ -40,7 +42,7 @@ test("redirects the previous HTML entry URL to the home route", async ({ page })
   await expect(page.getByRole("heading", { level: 1, name: /SPY 20거래일 흐름/ })).toBeVisible();
 });
 
-test("home and method pages show the server's data date and analysis settings beside the labelled example", async ({ page, request }) => {
+test("home and method pages show the server's data date and analysis settings", async ({ page, request }) => {
   const health = await (await request.get("/api/v1/analysis/health")).json();
   const methods = await (await request.get("/api/v1/analysis/methods")).json();
   await page.goto("/");

@@ -216,7 +216,7 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                 enabled={analysis.enabled}
                 onDateChange={analysis.setDate}
                 onMethodChange={analysis.setMethod}
-                onSearch={(d, m) => void analysis.load(d, m)}
+                onSearch={(d, m) => void analysis.load(d, m, true)}
                 onUseSnapshot={analysis.applySnapshot}
                 onHide={() => {
                   setShowAI(false);

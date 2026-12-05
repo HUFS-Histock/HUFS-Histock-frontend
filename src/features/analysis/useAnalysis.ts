@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, parseSnapshot, request, search } from "../../lib/api";
+import { ApiError, parseSnapshot, request } from "../../lib/api";
 import type { Analysis, Health, Methods, Snapshot } from "../../lib/api";
 import { abortable } from "../../lib/cachedRequest";
 import type { Indicator } from "./indicators";
-import { healthCache, methodsCache } from "./serverInfo";
+import { dataVersion, healthCache, methodsCache, searchCache } from "./serverInfo";
 
 export { HEALTH_TTL_MS } from "./serverInfo";
 
@@ -38,6 +38,10 @@ function loadSnapshot(): Promise<Snapshot> {
 /**
  * 분석 데이터 파이프라인: 백엔드 분석 API와 (개발용) 로컬 저장본 스냅숏을 가져온다.
  * 가격·거래량은 usePriceData가 시세 API에서 받는다.
+ * 분석 결과는 홈과 같은 캐시(searchCache)를 쓴다: 처음 들어올 때·홈에서 넘어올 때는 같은 조건의 결과를 재사용하고,
+ * 사용자가 '분석하기'·'다시 시도'를 누르면(force) 새로 받는다.
+ *
+ * initial: 홈의 '상세 분석 열기'가 넘긴 날짜·방식. 화면에 들어올 때 한 번만 쓴다.
  *
  * 상태 구분
  * - date/method: 입력란 값(사용자가 고른 값)
@@ -45,7 +49,7 @@ function loadSnapshot(): Promise<Snapshot> {
  * - result: 현재 요청의 성공 결과(진행 중·실패면 null)
  * - lastSuccessDate: 마지막으로 성공한 분석 기준일(차트가 실패·진행 중에 유지하는 날짜)
  */
-export function useAnalysis() {
+export function useAnalysis(initial: AnalysisRequest | null = null) {
   // 마운트할 때 한 번만 읽는다. 이후 상태는 이 화면이 관리한다.
   const [restored] = useState(() => lastSession);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -68,7 +72,7 @@ export function useAnalysis() {
   /** 직전 요청이 실패했으면 다음 요청(재시도 포함)은 AI 상태를 새로 받는다. */
   const refreshHealth = useRef(false);
 
-  async function load(dateValue?: string, methodValue?: string) {
+  async function load(dateValue?: string, methodValue?: string, force = false) {
     const key = `${dateValue ?? ""}|${methodValue ?? ""}`;
     // 같은 조건의 요청이 진행 중이면 새로 보내지 않는다.
     if (activeRequest.current && !activeRequest.current.controller.signal.aborted && activeRequest.current.key === key)
@@ -96,7 +100,7 @@ export function useAnalysis() {
       setDate(d);
       setMethod(chosen);
       setRequested({ date: d, method: chosen });
-      const next = await search(d, chosen, controller.signal);
+      const next = await abortable(searchCache.get({ date: d, method: chosen, version: dataVersion(h) }, force), controller.signal);
       if (controller.signal.aborted) return;
       // AI 데이터가 갱신돼 알고 있던 최신일보다 늦은 결과가 오면 다음 요청에서 범위를 새로 받는다.
       if (next.query.date > h.date_end) healthCache.invalidate();
@@ -154,7 +158,10 @@ export function useAnalysis() {
         })
         // 저장본은 선택 사항이다. 없으면 '저장된 예시 보기'와 개발용 시세 대안만 사라진다.
         .catch(() => undefined);
-    if (!restored) void load();
+    // 홈에서 넘어온 조건이 지금 보고 있던 분석과 같으면 그대로 둔다(같은 조건 캐시가 있으면 요청도 없다).
+    const same = restored && initial && restored.requested?.date === initial.date && restored.requested?.method === initial.method;
+    if (initial && !same) void load(initial.date, initial.method);
+    else if (!restored) void load();
     return () => {
       active = false;
       activeRequest.current?.controller.abort();

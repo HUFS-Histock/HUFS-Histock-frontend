@@ -30,15 +30,65 @@ export type Case = Outcome & {
   similar: string[];
   different: string[];
 };
+export type InputStatus = "ok" | "delayed" | "stale" | "missing";
+/** 지표 하나의 실제 관측일. lag·allowed는 SPY 거래일 수(미국 휴장일 제외)로 센 지연과 허용 지연이다. */
+export type InputObservation = {
+  key: string;
+  label: string;
+  obs_date: string | null;
+  lag: number | null;
+  allowed: number | null;
+  status: InputStatus;
+};
+/**
+ * query.inputs_asof: 질의일에 실제로 쓰인 지표별 관측일. 마지막 거래일에는 VIX·금리가 FRED에 다음 날 게시되어
+ * 직전 관측값일 수 있다(정상 게시 지연). 이전 AI는 보내지 않는다(null).
+ */
+export type InputsAsOf = {
+  date: string;
+  status: InputStatus;
+  series: InputObservation[];
+  /** 쓰인 CPI의 기준월(YYYY-MM)과 발표일. */
+  cpi: { ref_month: string | null; release: string | null };
+  /** 설명 기능 8개 지표 키 → 관측일. SPY 가격 기반 지표는 질의일, 물가는 발표일. */
+  features: Record<string, string | null>;
+};
+export type DataQualityStatus = "ok" | "delayed" | "held" | "degraded" | "unknown";
+export type UpdateResult = "success" | "partial" | "held" | "failed";
+/**
+ * health.data_quality: 서비스 가용성(status)과 따로 보는 데이터 신뢰성. 이전 백엔드·AI는 보내지 않는다(null).
+ * held면 마지막 갱신이 검증에 실패해 보류되어, 분석은 마지막 정상 데이터(active_data_date)로 계속된다.
+ */
+export type DataQuality = {
+  status: DataQualityStatus;
+  active_data_date: string | null;
+  update_result: UpdateResult | null;
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  candidate_data_date: string | null;
+  reasons: { code: string; message: string }[];
+  stale_inputs: string[];
+  series: InputObservation[];
+  cpi: {
+    status: InputStatus;
+    source: string | null;
+    matches_training: boolean | null;
+    latest_release: string | null;
+    used_release: string | null;
+    used_ref_month: string | null;
+    days_since_release: number | null;
+  } | null;
+};
 export type Analysis = {
   query: {
     date: string;
     requested: string;
     path: number[] | null;
-    /** 질의일 VIX 종가(지수). */
+    /** 질의일에 쓰인 VIX(지수). 마지막 거래일에는 직전 관측값일 수 있다 → inputs_asof로 확인. */
     vix: number | null;
     /** 질의일까지 최근 20거래일 실현 변동성(연율화 소수). */
     realized_vol_20d: number | null;
+    inputs_asof: InputsAsOf | null;
   };
   method: string;
   method_desc: string;
@@ -73,6 +123,7 @@ export type Health = {
   data_date: string;
   stale: boolean;
   business_days_behind: number;
+  data_quality: DataQuality | null;
 };
 export type Methods = { default: string; methods: Record<string, string> };
 export type Candle = {
@@ -219,6 +270,109 @@ function features(value: unknown): Feature[] | null {
   });
   return rows.length ? rows : null;
 }
+const INPUT_STATUSES = ["ok", "delayed", "stale", "missing"] as const;
+const QUALITY_STATUSES = ["ok", "delayed", "held", "degraded", "unknown"] as const;
+const UPDATE_RESULTS = ["success", "partial", "held", "failed"] as const;
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+function optionalDate(value: unknown): string | null {
+  try {
+    return typeof value === "string" ? date(value) : null;
+  } catch {
+    return null;
+  }
+}
+function optionalChoice<T extends string>(value: unknown, choices: readonly T[]): T | null {
+  return typeof value === "string" && (choices as readonly string[]).includes(value) ? (value as T) : null;
+}
+function optionalInt(value: unknown, min = 0, max = 100000): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
+}
+function optionalTimestamp(value: unknown): string | null {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$/.test(value) ? value : null;
+}
+function observations(value: unknown, latest?: string): InputObservation[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): InputObservation[] => {
+    const o = record(item);
+    const key = o && optionalText(o.key),
+      status = o && optionalChoice(o.status, INPUT_STATUSES);
+    if (!o || !key || !status) return [];
+    const obs = optionalDate(o.obs_date);
+    return [
+      {
+        key,
+        label: optionalText(o.label) ?? key,
+        // 기준일보다 늦은 관측일은 형식 오류로 보고 버린다(미래 값처럼 보이지 않게).
+        obs_date: obs !== null && (latest === undefined || obs <= latest) ? obs : null,
+        lag: optionalInt(o.lag),
+        allowed: optionalInt(o.allowed),
+        status,
+      },
+    ];
+  });
+}
+// 관측일·데이터 신뢰성 정보는 설명용 선택 필드다: 형식이 맞지 않으면 null(빈 값)로 두고 분석 자체는 그대로 보여 준다.
+function inputsAsOf(value: unknown, queryDate: string): InputsAsOf | null {
+  const v = record(value);
+  if (!v || optionalDate(v.date) !== queryDate) return null; // 다른 날짜의 관측일 정보는 쓰지 않는다
+  const status = optionalChoice(v.status, INPUT_STATUSES);
+  if (!status) return null;
+  const cpi = record(v.cpi) ?? {};
+  const features: Record<string, string | null> = {};
+  for (const [key, val] of Object.entries(record(v.features) ?? {})) {
+    const obs = optionalDate(val);
+    features[key] = obs !== null && obs <= queryDate ? obs : null;
+  }
+  return {
+    date: queryDate,
+    status,
+    series: observations(v.series, queryDate),
+    cpi: {
+      ref_month: typeof cpi.ref_month === "string" && /^\d{4}-\d{2}$/.test(cpi.ref_month) ? cpi.ref_month : null,
+      release: optionalDate(cpi.release),
+    },
+    features,
+  };
+}
+function dataQuality(value: unknown): DataQuality | null {
+  const v = record(value);
+  const status = v && optionalChoice(v.status, QUALITY_STATUSES);
+  if (!v || !status) return null;
+  const c = record(v.cpi),
+    cpiStatus = c && optionalChoice(c.status, INPUT_STATUSES);
+  return {
+    status,
+    active_data_date: optionalDate(v.active_data_date),
+    update_result: optionalChoice(v.update_result, UPDATE_RESULTS),
+    last_attempt_at: optionalTimestamp(v.last_attempt_at),
+    last_success_at: optionalTimestamp(v.last_success_at),
+    candidate_data_date: optionalDate(v.candidate_data_date),
+    reasons: Array.isArray(v.reasons)
+      ? v.reasons.flatMap((item) => {
+          const r = record(item);
+          const code = r && optionalText(r.code),
+            message = r && optionalText(r.message);
+          return code && message ? [{ code, message }] : [];
+        })
+      : [],
+    stale_inputs: textList(v.stale_inputs),
+    series: observations(v.series),
+    cpi:
+      c && cpiStatus
+        ? {
+            status: cpiStatus,
+            source: optionalText(c.source),
+            matches_training: typeof c.matches_training === "boolean" ? c.matches_training : null,
+            latest_release: optionalDate(c.latest_release),
+            used_release: optionalDate(c.used_release),
+            used_ref_month: optionalDate(c.used_ref_month),
+            days_since_release: optionalInt(c.days_since_release),
+          }
+        : null,
+  };
+}
 function outcome(value: unknown): Outcome {
   const v = object(value);
   return {
@@ -279,6 +433,7 @@ export function parseAnalysis(value: unknown): Analysis {
       path: path(q.path),
       vix: optionalNumber(q.vix, 0),
       realized_vol_20d: optionalNumber(q.realized_vol_20d, 0),
+      inputs_asof: inputsAsOf(q.inputs_asof, queryDate),
     },
     method: string(v.method),
     method_desc: string(v.method_desc),
@@ -310,6 +465,7 @@ export function parseHealth(value: unknown): Health {
     data_date: date(v.data_date),
     stale: boolean(v.stale),
     business_days_behind: number(v.business_days_behind),
+    data_quality: dataQuality(v.data_quality),
   };
   if (result.date_start > result.date_end) throw invalid();
   return result;

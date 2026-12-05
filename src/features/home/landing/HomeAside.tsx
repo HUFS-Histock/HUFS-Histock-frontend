@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
-import type { Health, Methods } from "../../../lib/api";
-import { analysisExample as ex } from "../shared/analysisExample";
+import type { Analysis, Health, Methods } from "../../../lib/api";
 
-type Props = { health: Health | null; methods: Methods | null; failed: boolean };
+type Props = { health: Health | null; methods: Methods | null; result: Analysis | null; failed: boolean };
 
 const GUIDE = [
   ["spy", "SPY 분석 화면 열기"],
@@ -12,8 +11,10 @@ const GUIDE = [
 ] as const;
 
 /** 홈 오른쪽 보조 영역: 실제 HISTOCK 분석 조건과 안내만 둔다(가짜 뉴스·지수·관심 종목 없음). */
-export default function HomeAside({ health, methods, failed }: Props) {
-  const methodText = methods ? methods.methods[methods.default] ?? methods.default : ex.methodDesc;
+export default function HomeAside({ health, methods, result, failed }: Props) {
+  // 방식 설명·사례 수는 서버 값만 쓴다(λ 등 설정이 바뀌어도 화면이 따라간다).
+  const waiting = failed ? "확인할 수 없음" : "확인 중";
+  const methodText = methods ? methods.methods[methods.default] ?? methods.default : waiting;
   return (
     <aside className="portal-aside" aria-label="분석 안내">
       <section aria-labelledby="aside-facts">
@@ -37,7 +38,7 @@ export default function HomeAside({ health, methods, failed }: Props) {
           </dd>
           <dd>
             <span>사례 수</span>
-            <b>표시 상위 5개 · 위험 통계 {ex.neighbors}개</b>
+            <b>{result ? `표시 상위 ${result.cases.length}개 · 위험 통계 ${result.risk.n_neighbors}개` : waiting}</b>
           </dd>
           <dd>
             <span>데이터</span>
@@ -45,7 +46,7 @@ export default function HomeAside({ health, methods, failed }: Props) {
           </dd>
           <dd>
             <span>최신 데이터</span>
-            <b>{health ? health.date_end : failed ? "확인할 수 없음" : "확인 중"}</b>
+            <b>{health ? health.date_end : waiting}</b>
           </dd>
         </dl>
       </section>

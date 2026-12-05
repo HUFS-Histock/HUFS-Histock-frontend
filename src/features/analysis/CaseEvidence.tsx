@@ -47,7 +47,7 @@ export function CaseEvidence({ selected, result, queryDate }: Props) {
         </p>
       )}
       <h4>현재와 과거의 시장 지표 비교</h4>
-      <FeatureComparison selected={selected} queryDate={queryDate} />
+      <FeatureComparison selected={selected} queryDate={queryDate} asof={result?.query.inputs_asof} />
     </section>
   );
 }
