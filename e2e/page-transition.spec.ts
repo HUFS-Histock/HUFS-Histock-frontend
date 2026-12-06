@@ -209,7 +209,7 @@ test("a guide step linked from home is scrolled into view before the new page sl
   const rec = await transition(page, 1);
   expectBodySlide(rec);
   expect(rec.scroll, "앵커 위치로 옮긴 뒤 새 본문을 찍는다").toBeGreaterThan(0);
-  await expect(page.locator("section#indicators").getByText("STEP 09", { exact: true })).toBeInViewport(); // Phase 15: 가이드 10단계(위험 지표 = 9단계)
+  await expect(page.locator("section#indicators").getByText("STEP 05", { exact: true })).toBeInViewport(); // Phase 15-G: 가이드 5단계(위험 지표·데이터 상태 = 5단계)
 });
 
 test("phone width: the body slides without horizontal overflow or header movement", async ({ page }) => {

@@ -5,14 +5,14 @@ import { tickerHref } from "../shared/supportedTickers";
 type Props = { health: Health | null; methods: Methods | null; result: Analysis | null; failed: boolean };
 
 /**
- * 이용 가이드 바로가기(가이드 10단계 중 자주 찾는 4단계, 번호는 이 목록의 순서).
+ * 이용 가이드 바로가기(가이드 5단계 중 자주 찾는 4단계, 번호는 이 목록의 순서).
  * 이전 링크와 같은 앵커를 쓴다: chart·compare·indicators는 같은 뜻의 단계, 종목 선택은 #ticker(이전 #spy도 같은 단계로 감).
  */
 const GUIDE = [
-  ["ticker", "종목 검색·선택 (SPY·QQQ)"],
-  ["chart", "실제 차트와 조회 기간"],
-  ["compare", "비슷했던 과거와 나란히 비교"],
-  ["indicators", "위험 지표·AI 근거 읽기"],
+  ["ticker", "종목 선택"],
+  ["chart", "주가 차트와 조회 기간"],
+  ["compare", "비슷했던 과거와 비교"],
+  ["indicators", "위험 지표·데이터 상태"],
 ] as const;
 
 /** 홈 오른쪽 보조 영역: 실제 HISTOCK 분석 조건과 안내만 둔다(가짜 뉴스·지수·관심 종목 없음). */

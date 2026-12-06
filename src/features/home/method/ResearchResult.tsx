@@ -12,47 +12,47 @@ const YEARS = { min: 2005, max: 2027 };
 const yearPos = (y: number) => ((y - YEARS.min) / (YEARS.max - YEARS.min)) * 100;
 const SPANS: { label: string; detail: string; from: number; to: number; kind: "data" | "train" | "select" | "eval" }[] = [
   { label: "QQQ 원자료", detail: "2005-01-03부터", from: 2005, to: 2027, kind: "data" },
-  { label: "분석 가능 구간", detail: "2008-03-28부터(두 종목 같음)", from: 2008.24, to: 2027, kind: "data" },
+  { label: "서비스 분석 기간", detail: "2008-03-28부터(SPY·QQQ)", from: 2008.24, to: 2027, kind: "data" },
   { label: "CNN 학습", detail: "SPY 2008~2021(2019~2021은 설정 선택용 검증 후 재학습)", from: 2008, to: 2022, kind: "train" },
   { label: "설정 선택", detail: "2014~2021 롤링 검증(λ·HAR-X 입력)", from: 2014, to: 2022, kind: "select" },
   { label: "독립 평가", detail: `${P.evalStart} ~ ${P.evalEnd} · ${P.evalDays.toLocaleString()}일`, from: 2022, to: 2026.84, kind: "eval" },
 ];
 
-/** 19-8 Phase 14 연구 결과: 요약·기간·한계는 펼쳐 두고, 세부 수치는 접어 둔다. */
+/** 5절 연구 결과와 한계(이전 8절 Phase 14 연구 + 9절 타당성): 요약·기간·한계는 펼쳐 두고, 세부 수치는 접어 둔다. */
 export default function ResearchResult() {
   const main = verdict(P.d1.hi);
   return (
     <MethodSection
-      n={8}
-      title="Phase 14 연구 결과 — 공통 CNN을 QQQ에 적용"
-      note="사전 등록 판정 · 결과 확인 전 기준 고정"
-      lead="SPY로 학습한 CNN을 다시 학습하지 않고 QQQ에 그대로 써도 되는지, 결과를 보기 전에 판정 기준을 파일로 고정하고 2022년 이후 독립 구간에서 확인했습니다."
+      n={5}
+      title="연구 결과와 한계"
+      note="Phase 14 · 결과 확인 전 판정 기준 고정"
+      lead="SPY로 학습한 CNN을 다시 학습하지 않고 QQQ에 써도 되는지, 판정 기준을 먼저 고정한 뒤 2022년 이후 독립 구간에서 확인했습니다."
     >
       <dl className="research-cards" data-testid="phase14-summary">
         <div>
-          <dt>판정</dt>
+          <dt>QQQ 판정</dt>
           <dd>
             <b>{main.nonInferior ? "비열등 기준 채택" : "기준 미달"}</b>
-            <span>하이브리드가 B2보다 크게 나쁘지 않다는 기준(차이의 95% CI 상한 &lt; +0.010)을 통과했습니다.</span>
+            <span>하이브리드가 B2보다 크게 나쁘지 않다(차이의 95% CI 상한 &lt; +0.010).</span>
           </dd>
         </div>
         <div>
           <dt>B2보다 낫다는 근거</dt>
           <dd>
             <b>{main.superior ? "입증" : "입증되지 않음"}</b>
-            <span>평균 오차는 낮았지만 CI가 0을 포함합니다. SPY도 같은 기간에 우월성이 입증되지 않았습니다.</span>
+            <span>평균 오차는 낮았지만 CI가 0을 포함합니다. SPY도 같습니다.</span>
           </dd>
         </div>
         <div>
           <dt>여유</dt>
           <dd>
             <b>경계선</b>
-            <span>CI 상한이 허용 한계에 {(P.margin - P.d1.hi).toFixed(4)} 차이로 가깝고, 사후 민감도에서 블록을 40·60일로 늘리면 한계를 넘습니다.</span>
+            <span>CI 상한이 한계에 가깝고, 부트스트랩 블록을 40·60일로 늘리면 한계를 넘습니다.</span>
           </dd>
         </div>
       </dl>
       <figure className="research-timeline" aria-labelledby="research-timeline-cap">
-        <figcaption id="research-timeline-cap">연구에 쓴 기간</figcaption>
+        <figcaption id="research-timeline-cap">서비스 데이터 기간과 모델 평가 기간</figcaption>
         <ol>
           {SPANS.map((s) => (
             <li key={s.label} data-kind={s.kind}>
@@ -72,25 +72,24 @@ export default function ResearchResult() {
             </span>
           ))}
         </div>
-        <p className="research-note">2014~2021 CNN 수치는 CNN 학습 기간 안이라 참고용이며, 판정은 2022년 이후 독립 평가로만 했습니다.</p>
+        <p className="research-note">서비스는 2008년 3월부터 분석하지만, CNN을 누수 없이 평가할 수 있는 구간은 2022년 이후뿐입니다.</p>
       </figure>
       <div className="portal-rules">
-        <article>
-          <h3>무엇을 비교했나</h3>
-          <ul className="method-bullets">
-            <li>
-              주 지표는 변동성 오차입니다. 기준일마다 유사 사례 10개의 이후 20거래일 로그 실현변동성 평균과 실제 값의 절대 오차를 구해 평균했습니다(낮을수록 좋음).
-            </li>
-            <li>QQQ에서 서비스와 같은 하이브리드(λ = 0.25, seed 3개)를 B2와 비교했습니다. 같은 기간·후보 제한·지표를 썼습니다.</li>
-            <li>CNN 가중치는 바꾸지 않았고 QQQ 전용 CNN도 만들지 않았습니다.</li>
-          </ul>
-        </article>
         <article data-testid="phase14-limits">
           <h3>결과를 읽을 때의 한계</h3>
           <ul className="method-bullets">
             <li>하이브리드의 이점은 2022년 고변동성 구간에 몰려 있고, VIX 15 미만에서는 B2가 더 정확했습니다.</li>
             <li>QQQ는 SPY와 일간 수익률 상관이 {P.correlation}으로 높아 옮기기 쉬운 사례입니다. 개별 주식에 같은 결과를 기대할 근거는 아닙니다.</li>
-            <li>수익률 범위는 과거 전체 분포보다 정확하지 않았고, 급락 확률은 2022년 이후 실제 비율보다 낮게 나왔습니다(6절).</li>
+            <li>급락 확률은 2022년 이후 실제 비율보다 낮게 나왔고, 이웃의 수익률 범위는 과거 전체 분포보다 정확하지 않았습니다.</li>
+            <li>CNN은 2021년까지 학습한 고정 모델이라, 그 이전 날짜의 결과는 당시의 실시간 예측이나 누수 없는 백테스트가 아닙니다.</li>
+          </ul>
+        </article>
+        <article>
+          <h3>미래 정보 차단</h3>
+          <ul className="method-bullets">
+            <li>입력은 그날 알 수 있었던 값만, 과거 사례는 이후 결과가 기준일 전에 끝난 날만 씁니다.</li>
+            <li>HAR-X 계수와 급락 기준률은 기준일까지 결과가 확정된 날로만 계산합니다.</li>
+            <li>λ·HAR-X 입력은 2021년까지 구간에서 고르고, 2022년 이후는 평가에만 썼습니다.</li>
           </ul>
         </article>
       </div>
@@ -157,7 +156,8 @@ export default function ResearchResult() {
           </div>
           <p className="research-note">
             평균 변동성 오차: 하이브리드 {P.scores.hybrid.toFixed(4)} · CNN 단독 {P.scores.e7.toFixed(4)} · B2 {P.scores.b2.toFixed(4)}. CI는 20거래일
-            블록 부트스트랩입니다.
+            블록 부트스트랩입니다. 2022년 이후 QQQ 실제 급락 비율은 43.6%였고 결합 확률은 이보다 낮았습니다. 이웃 수익률 10~90 백분위 범위가 실제
+            결과를 포함한 비율은 66.6%(명목 80%)였습니다.
           </p>
 
           <h3>부트스트랩 블록 길이 민감도 (사후 분석, 판정에 쓰지 않음)</h3>

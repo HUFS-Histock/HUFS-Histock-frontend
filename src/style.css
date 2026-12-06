@@ -2565,6 +2565,12 @@
   .portal-step .guide-desc p + p {
     margin-top: 8px;
   }
+  .guide-desc .guide-ops {
+    margin-top: 8px;
+  }
+  .portal-step .portal-info-title.guide-notices-title {
+    margin-top: 14px;
+  }
   .guide-desc code {
     padding: 1px 4px;
     border-radius: 4px;
