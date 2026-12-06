@@ -1,11 +1,5 @@
 import { Link } from "react-router-dom";
-
-const STEPS = [
-  ["spy", "01", "SPY 확인하기"],
-  ["chart", "02", "차트 살펴보기"],
-  ["compare", "03", "과거 비교하기"],
-  ["indicators", "04", "보조지표 읽기"],
-] as const;
+import { GUIDE_STEPS, stepNo } from "./guideSteps";
 
 const GuideSideBar = () => {
   return (
@@ -13,11 +7,11 @@ const GuideSideBar = () => {
       <nav className="portal-toc" aria-label="가이드 목차">
         <b>목차</b>
         <ol>
-          {STEPS.map(([id, n, text]) => (
+          {GUIDE_STEPS.map(({ id, toc }, i) => (
             <li key={id}>
               <a href={`#${id}`}>
-                <span>{n}</span>
-                {text}
+                <span>{stepNo(i)}</span>
+                {toc}
               </a>
             </li>
           ))}

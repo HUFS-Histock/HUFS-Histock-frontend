@@ -1,13 +1,18 @@
 import { Link } from "react-router-dom";
 import type { Analysis, Health, Methods } from "../../../lib/api";
+import { tickerHref } from "../shared/supportedTickers";
 
 type Props = { health: Health | null; methods: Methods | null; result: Analysis | null; failed: boolean };
 
+/**
+ * 이용 가이드 바로가기(가이드 10단계 중 자주 찾는 4단계, 번호는 이 목록의 순서).
+ * 이전 링크와 같은 앵커를 쓴다: chart·compare·indicators는 같은 뜻의 단계, 종목 선택은 #ticker(이전 #spy도 같은 단계로 감).
+ */
 const GUIDE = [
-  ["spy", "SPY 분석 화면 열기"],
-  ["chart", "일봉 차트 흐름 확인"],
-  ["compare", "비슷했던 과거와 비교"],
-  ["indicators", "AI 보조지표 읽기"],
+  ["ticker", "종목 검색·선택 (SPY·QQQ)"],
+  ["chart", "실제 차트와 조회 기간"],
+  ["compare", "비슷했던 과거와 나란히 비교"],
+  ["indicators", "위험 지표·AI 근거 읽기"],
 ] as const;
 
 /** 홈 오른쪽 보조 영역: 실제 HISTOCK 분석 조건과 안내만 둔다(가짜 뉴스·지수·관심 종목 없음). */
@@ -21,8 +26,14 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
         <h2 id="aside-facts">분석 개요</h2>
         <dl className="portal-facts">
           <dd>
-            <span>분석 대상</span>
+            <span>홈 분석</span>
             <b>SPY · SPDR S&amp;P 500</b>
+          </dd>
+          <dd>
+            <span>지원 종목</span>
+            <b>
+              <Link to={tickerHref("SPY")}>SPY</Link> · <Link to={tickerHref("QQQ")}>QQQ</Link>
+            </b>
           </dd>
           <dd>
             <span>비교 구간</span>
@@ -46,7 +57,7 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
           </dd>
           <dd>
             <span>최신 데이터</span>
-            <b>{health ? health.date_end : waiting}</b>
+            <b>{health ? `SPY ${health.date_end}` : waiting}</b>
           </dd>
         </dl>
       </section>
@@ -75,13 +86,19 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
         </h2>
         <ul className="portal-list plain">
           <li>
-            <b>유사도</b> 통계 요약(B2)과 CNN 패턴(E7) 점수를 함께 반영해 닮은 과거 구간을 찾습니다.
+            <b>공통 CNN</b> SPY로 학습한 E7 CNN 하나를 SPY·QQQ가 함께 쓰고, 임베딩·검색 후보·위험 통계는 종목마다 따로 계산합니다.
           </li>
           <li>
-            <b>위험 지표</b> HAR-X 변동성 추정과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
+            <b>유사도</b> 통계 요약(B2)과 CNN 패턴(E7) 점수를 함께 반영해 같은 종목의 닮은 과거 구간을 찾습니다.
           </li>
           <li>
-            <b>지표 비교</b> VIX·금리·물가 등 시장 지표 8개의 현재·과거 차이를 표준화해 비교합니다.
+            <b>이후 20거래일</b> 과거 사례가 기준일 뒤 실제로 어떻게 움직였는지 비교합니다. 현재의 이후 구간은 관측 전이면 비워 둡니다.
+          </li>
+          <li>
+            <b>위험 지표</b> 종목별 HAR-X 변동성 추정(SPY는 VIX, QQQ는 VXN 입력)과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
+          </li>
+          <li>
+            <b>데이터 신뢰성</b> 새 데이터는 검증을 통과해야 반영되고, 실패하면 갱신을 보류한 채 마지막 정상 데이터로 분석합니다.
           </li>
           <li>
             <b>미래 정보 차단</b> 이후 20거래일 결과가 기준일 전에 끝난 사례만 비교합니다.

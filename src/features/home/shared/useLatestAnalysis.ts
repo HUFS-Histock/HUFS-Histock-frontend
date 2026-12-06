@@ -85,7 +85,10 @@ function cachedLatest(): LatestAnalysis | null {
   return result ? { status: "success", health, methods, result, error: "", retryUntil: null } : null;
 }
 
-/** 분석 화면을 같은 날짜·방식으로 연다(결과가 있을 때만 조건을 넘긴다. 분석 화면은 한 번만 쓰고 주소에서 지운다). */
+/**
+ * 분석 화면을 같은 날짜·방식으로 연다(결과가 있을 때만 조건을 넘긴다. 분석 화면은 한 번만 쓰고 주소에서 지운다).
+ * 홈의 최신 분석은 기본 종목(SPY)이고, ticker 없는 분석 화면 주소는 SPY다.
+ */
 export function serviceHref(date: string | undefined, method: string | undefined): string {
   return date && method ? `/service?${new URLSearchParams({ date, method })}` : "/service";
 }
