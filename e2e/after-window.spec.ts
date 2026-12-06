@@ -278,6 +278,12 @@ test("with prices off (production) the after-window uses the AI cumulative path;
   await expect(page.getByTestId("after-toggle")).toHaveCount(0);
   await expect(page.getByTestId("after-zone")).toHaveCount(0);
   await expect(page.getByTestId("after-flows")).toHaveCount(0);
+  // 이전 AI에서도 시세가 없을 때 기준 문구는 한 번만, 과거 사례 범례에는 이후 구간 문구가 없다
+  await page.locator(".case-strip button").nth(0).hover();
+  await expect(page.getByTestId("comparison-line")).toHaveCount(1);
+  await expect(readouts.filter({ hasText: "시작 종가 = 100" })).toHaveCount(1);
+  await expect(readouts.locator(".past")).toBeVisible();
+  await expect(readouts.locator(".past")).not.toContainText("이후 20거래일");
   expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
 });
 

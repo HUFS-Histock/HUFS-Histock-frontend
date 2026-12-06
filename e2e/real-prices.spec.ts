@@ -9,9 +9,26 @@ import type { Locator, Page } from "@playwright/test";
  * Phase 13-C: AI 응답에 이후 흐름(path_after)이 있으면 기준일 이후 20거래일 실제 일봉과 그 대조 결과도 확인한다.
  */
 test.skip(!process.env.HISTOCK_REAL_PRICES, "실제 시세 제공자 검증 전용(HISTOCK_REAL_PRICES=1)");
-// 로컬 실행 백엔드는 운영과 같은 요청 제한(시세 순간 40건·분당 120건, 같은 주소 기준)을 쓴다. 여러 작업자가 동시에 돌면
-// 한 사용자보다 훨씬 많은 요청이 몰려 429가 나므로, 이 파일의 테스트는 한 작업자에서 차례로 실행한다.
+// 로컬 실행 백엔드는 운영과 같은 요청 제한(시세 순간 40건·분당 120건, 검색 순간 20건·분당 60건, 같은 주소 기준)을 쓴다.
+// 실제 사용자는 새 기준일 하나에 시세 요청 약 6건이고 재방문·호버·클릭·토글은 0건이라 이 제한에 닿지 않는다(Phase 13 측정).
+// 테스트는 한 주소에서 몇 초 사이에 여러 날짜를 연달아 분석하므로, 앞선 테스트(같은 실행의 다른 파일 포함)가 쓴 몫이 쌓이면 429가 난다.
+// 서비스 제한은 그대로 두고 테스트 쪽에서 요청을 관리한다: 차례로 실행하고, 각 테스트 전에 토큰 통이 다시 찰 시간만큼 기다린다
+// (순간 한도 ÷ 분당 한도 = 40 ÷ 120/분 = 20초, 검색도 20 ÷ 60/분 = 20초). 요청 제한을 끈 테스트 백엔드에서는 HISTOCK_RATE_REFILL_MS=0.
+// 그리고 각 테스트가 429를 한 번도 받지 않았는지 확인한다(받으면 화면 단언보다 먼저 원인을 알린다).
 test.describe.configure({ mode: "serial" });
+const REFILL_MS = Number(process.env.HISTOCK_RATE_REFILL_MS ?? 20000);
+const limited: string[] = [];
+test.beforeEach(async ({ page }) => {
+  test.setTimeout(90000 + REFILL_MS);
+  limited.length = 0;
+  page.on("response", (r) => {
+    if (r.status() === 429) limited.push(new URL(r.url()).pathname);
+  });
+  if (REFILL_MS > 0) await page.waitForTimeout(REFILL_MS);
+});
+test.afterEach(() => {
+  expect(limited, `요청 제한(429)을 받았습니다: ${limited.join(", ")}. 테스트 간격(HISTOCK_RATE_REFILL_MS)을 확인하세요.`).toEqual([]);
+});
 
 const MA_COLORS = ["#61c943", "#ff5965", "#ff9b43", "#ac6eef"]; // 5·20·60·120일
 const SHOTS = process.env.HISTOCK_REAL_SHOTS; // 사용자 본인 확인용 임시 폴더(공유·커밋 금지)

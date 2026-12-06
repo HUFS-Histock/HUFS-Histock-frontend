@@ -50,7 +50,17 @@ npm run dev
 
 브라우저에서 <http://127.0.0.1:5173/>를 엽니다. `/api`는 Vite 개발 프록시를 통해 Spring Boot로 전달됩니다. 브라우저에서 FastAPI나 외부 시세 업체를 직접 호출하지 않습니다.
 
-`npm run snapshot`은 형제 AI 저장소의 `.venv`/pandas 및 기존 `data/raw/price_SPY.parquet`, 실행 중인 백엔드가 필요합니다. 외부 시세 다운로드나 모델 재학습은 하지 않습니다. 최신 분석 결과, 현재 240거래일(120일 이동평균의 선행 데이터 포함), Top 5 각 20거래일과 그 이후 20거래일을 `public/snapshot.json`에 저장합니다. 이 파일은 Git에서 제외됩니다. 백엔드가 8080이 아니면 `HISTOCK_API_BASE=http://127.0.0.1:8180 npm run snapshot`처럼 지정합니다. AI 데이터 종료일이 바뀌면 저장본도 다시 만들어야 `e2e/app.spec.ts`(저장본에서 기대값 계산)가 맞습니다.
+`npm run snapshot`은 형제 AI 저장소의 `.venv`/pandas 및 기존 `data/raw/price_SPY.parquet`, 실행 중인 백엔드가 필요합니다. 외부 시세 다운로드나 모델 재학습은 하지 않습니다. 최신 분석 결과, 현재 240거래일(120일 이동평균의 선행 데이터 포함), Top 5 각 20거래일과 그 이후 20거래일을 `public/snapshot.json`에 저장합니다. 이 파일은 Git(`.gitignore`)과 운영 빌드(`vite.config.ts`가 `dist`에서 제외)에서 빠지는 개발 서버 전용입니다. 가격은 AI 수집본(yfinance)만 쓰고 실제 시세 API(Tiingo 등) 값은 저장하지 않습니다.
+
+**AI 데이터가 갱신되면(저장본 날짜 맞추기):**
+
+```sh
+zsh ../HUFS-Histock-backend/scripts/local-stack.sh status    # "개발용 저장본: … (AI 최신 기준일과 일치)" 또는 "!! … ≠ …"
+zsh ../HUFS-Histock-backend/scripts/local-stack.sh snapshot  # 지금 띄운 AI 폴더(HISTOCK_AI_DIR)·백엔드 포트에 맞춰 다시 생성
+npm run snapshot:check                                       # 직접 확인(백엔드가 8080이 아니면 HISTOCK_API_BASE 지정)
+```
+
+로컬 스택이 AI worktree를 쓰면 가격 파일도 그 폴더에서 읽어야 하므로 `local-stack.sh snapshot`을 권장합니다. 직접 실행할 때는 `HISTOCK_AI_DIR=<AI 폴더> HISTOCK_API_BASE=http://127.0.0.1:8180 npm run snapshot`처럼 지정합니다. 생성기는 가격 파일의 마지막 날짜가 AI `health.date_end`보다 이르거나, 사례의 이후 거래일이 AI `path_after`와 다르면(다른 데이터) 저장하지 않고 멈춥니다. 날짜가 다르면 `e2e/app.spec.ts`에서 저장본 기준 240거래일·Top 5를 단언하는 6개 테스트가 단언 전에 `개발용 저장본 기준일 … ≠ AI health.date_end …` 메시지로 멈춥니다(단언은 그대로).
 
 저장본 없이도 백엔드 분석은 동작합니다. 이때 캔들·거래량 대신 API의 누적 수익률 선과 시세 미제공 안내가 나옵니다.
 
@@ -89,7 +99,9 @@ npm run build
 npm run test:e2e
 ```
 
-브라우저 테스트에는 실행 중인 AI/백엔드와 로컬 저장본이 필요합니다. Vite는 테스트가 자동 실행하거나 기존 5173 서버를 사용합니다. 일반 흐름은 실제 API, 로딩/429/빈 결과/잘못된 응답/연결 실패는 명시적인 테스트 응답을 사용합니다. `app.spec.ts`의 일부 기대값은 `public/snapshot.json`에서 계산하므로 저장본 날짜와 AI 데이터 종료일(`health.date_end`)이 같아야 합니다(다르면 저장본 결합 테스트 몇 개가 실패하며 운영 빌드와는 무관). 실제 시세 E2E(`HISTOCK_REAL_PRICES=1`)는 운영과 같은 요청 제한 아래 한 작업자에서 차례로 돌도록 되어 있습니다.
+브라우저 테스트에는 실행 중인 AI/백엔드와 로컬 저장본이 필요합니다. Vite는 테스트가 자동 실행하거나 기존 5173 서버를 사용합니다. 일반 흐름은 실제 API, 로딩/429/빈 결과/잘못된 응답/연결 실패는 명시적인 테스트 응답을 사용합니다. `app.spec.ts`의 일부 기대값은 `public/snapshot.json`에서 계산하므로 저장본 날짜와 AI 데이터 종료일(`health.date_end`)이 같아야 합니다(다르면 6개 테스트가 갱신 방법을 담은 사전 조건 메시지로 멈추며 운영 빌드와는 무관). `after-window.spec.ts`는 `path_after`를 주는 AI(`feat/after-window-path` 이후)가 필요합니다.
+
+실제 시세 E2E(`HISTOCK_REAL_PRICES=1`)는 로컬 스택의 백엔드를 **운영과 같은 요청 제한**(시세 순간 40건·분당 120건, 검색 순간 20건·분당 60건) 그대로 씁니다. 실제 사용자는 새 기준일 하나에 시세 요청 약 6건이고 재방문·호버·클릭·토글은 0건이라 이 제한에 닿지 않습니다. 테스트는 한 주소에서 몇 초 사이에 여러 날짜를 분석하므로, `real-prices.spec.ts`는 차례로 실행하고 각 테스트 전에 토큰 통이 다시 찰 시간(기본 20초, `HISTOCK_RATE_REFILL_MS`)을 기다린 뒤 테스트마다 429가 없었는지 확인합니다. 요청 제한을 끈 테스트 전용 백엔드에서는 `HISTOCK_RATE_REFILL_MS=0`으로 기다리지 않습니다. 서비스 요청 제한 값은 바꾸지 않습니다.
 
 2026-12-06 Phase 13-C 검증(로컬, 운영 아님): 단위 64개, Oxlint 0, 프로덕션 빌드 통과(`dist`에 `snapshot.json`·`tiingo` 문자열 없음). E2E는 세 환경에서 실행했습니다 — A(이전 AI·이후 흐름 없음·시세 끔·저장본 날짜 일치): 이후 구간 테스트를 뺀 전체 통과(이전 AI 응답과의 호환), B(최신 AI·`path_after`·시세 끔·임시 저장본으로 날짜 일치): 전체 통과, 실제 Tiingo 로컬 스택: 실제 시세 4개·live 1개·이후 구간 7개 통과(제공자 호출 1회 유지). 자세한 숫자와 측정은 루트 `HANDOFF.md` 0-9절.
 
