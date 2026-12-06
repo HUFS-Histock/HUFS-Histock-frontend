@@ -92,7 +92,7 @@ export type DataQuality = {
   } | null;
 };
 /**
- * HAR-X 위험 추정이 쓴 변동성지수(Phase 15): SPY = VIX, QQQ = VXN. CNN 입력 공포지수(query.vix, 미국 VIX)와 다를 수 있다.
+ * HAR-X 위험 추정이 쓴 변동성지수(Phase 15·16): SPY = VIX, QQQ·NVDA = VXN. CNN 입력 공포지수(query.vix, 미국 VIX)와 다를 수 있다.
  * 이전 AI는 보내지 않는다(null).
  */
 export type VolIndex = { key: string; label: string; value: number | null; obs_date: string | null };

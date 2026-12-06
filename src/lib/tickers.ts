@@ -1,5 +1,5 @@
 /**
- * 분석 종목(Phase 15: 공통 CNN 기반 다중 종목).
+ * 분석 종목(Phase 15: 공통 CNN 기반 다중 종목, Phase 16: 사전 등록 평가를 통과한 개별 주식 NVDA 추가).
  *
  * - 지원 여부·분석 가능 기간·상태는 서버의 종목 목록(/api/v1/analysis/tickers)이 정한다. 프론트는 목록 밖 종목을 분석 가능한 것처럼 보여 주지 않는다.
  * - 여기의 INSTRUMENTS는 화면 설명 문구(짧은 이름·기초지수·소개)만 담는다. 지원 목록이 아니다.
@@ -34,9 +34,9 @@ export type TickerInfo = {
   exchange: string | null;
   currency: string | null;
   aliases: string[];
-  /** CNN 입력 공포지수(두 종목 모두 미국 VIX). */
+  /** CNN 입력 공포지수(모든 종목 미국 VIX). */
   cnn_vol_index: VolIndexRef | null;
-  /** HAR-X 위험 추정의 변동성지수 입력(SPY = VIX, QQQ = VXN). */
+  /** HAR-X 위험 추정의 변동성지수 입력(SPY = VIX, QQQ·NVDA = VXN). */
   harx_vol_index: VolIndexRef | null;
   status: TickerStatus;
   date_start: string | null;
@@ -74,6 +74,14 @@ const INSTRUMENTS: Record<string, InstrumentCopy> = {
     fullName: "Invesco QQQ Trust, Series 1",
     description: "QQQ는 나스닥에 상장된 비금융 대형주 100개로 구성된 나스닥 100 지수를 추종하는 미국 상장 ETF입니다.",
   },
+  NVDA: {
+    shortName: "NVIDIA",
+    kind: "미국 개별 주식",
+    underlying: "해당 없음(개별 주식)",
+    fullName: "NVIDIA Corporation",
+    description:
+      "NVDA는 나스닥에 상장된 반도체 기업 엔비디아의 보통주입니다. 개별 주식 4개를 같은 기준으로 평가해 유일하게 기준을 통과한 종목이며, 이 결과를 다른 개별 주식으로 넓히지 않습니다.",
+  },
 };
 
 export type Instrument = InstrumentCopy & {
@@ -90,6 +98,7 @@ export function instrument(ticker: string, info?: TickerInfo | null): Instrument
   const known: Record<string, { exchange: string; harxVol: string }> = {
     SPY: { exchange: "NYSE Arca", harxVol: "VIX" },
     QQQ: { exchange: "NASDAQ", harxVol: "VXN" },
+    NVDA: { exchange: "NASDAQ", harxVol: "VXN" },
   };
   return {
     shortName: copy?.shortName ?? info?.name ?? ticker,

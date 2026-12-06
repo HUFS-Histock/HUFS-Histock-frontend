@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { TickerList } from "../../../lib/tickers";
-import { QQQ_DATA, rangeText, tickerRows } from "../shared/supportedTickers";
+import { rangeText, TICKER_DATA, tickerRows } from "../shared/supportedTickers";
 import { MethodSection } from "./MethodSection";
 
 type Scope = "shared" | "ticker";
@@ -84,8 +84,8 @@ export default function MultiTicker({ list, status }: Props) {
             </dd>
           </dl>
           <p>
-            CNN 입력의 공포지수는 모든 종목이 미국 VIX입니다. 위험 추정(HAR-X)의 변동성지수만 종목별 검증으로 골라 SPY는 VIX, QQQ는 VXN을 쓰며,
-            계수도 그 종목 데이터로 따로 맞춥니다.
+            CNN 입력의 공포지수는 모든 종목이 미국 VIX입니다. 위험 추정(HAR-X)의 변동성지수만 종목별 검증으로 골라 SPY는 VIX, QQQ·NVDA는
+            VXN(NVDA 자체 지수는 없음)을 쓰며, 계수도 그 종목 데이터로 따로 맞춥니다.
           </p>
         </article>
         <article>
@@ -116,14 +116,14 @@ export default function MultiTicker({ list, status }: Props) {
             </table>
           </div>
           <p>
-            분석 가능 기간은 서비스 데이터 기간이며 모델 평가 기간(5절)과 다릅니다. QQQ 원자료는 {QQQ_DATA.raw}부터지만 분석은 SPY와 같은{" "}
-            {QQQ_DATA.windows}부터이고, HAR-X는 {QQQ_DATA.harx}부터 계산합니다.
+            분석 가능 기간은 서비스 데이터 기간이며 모델 평가 기간(5절)과 다릅니다. QQQ·NVDA 원자료는 {TICKER_DATA.QQQ.raw}부터지만 분석은
+            SPY와 같은 {TICKER_DATA.QQQ.windows}부터이고, HAR-X는 {TICKER_DATA.QQQ.harx}부터 계산합니다.
           </p>
         </article>
       </div>
       <p className="footnote">
-        개별 주식(AAPL·MSFT·NVDA·TSLA 등)과 미국 외 시장은 검증하지 않아 지원하지 않습니다. 새 종목은 사전 등록한 비열등 평가를 통과해야 지원
-        목록에 오르며, 목록 밖 종목을 즉석에서 수집·계산하지 않습니다.
+        개별 주식은 AAPL·MSFT·NVDA·TSLA를 같은 기준으로 평가해 모든 조건을 통과한 NVDA만 지원합니다(5절). 그 밖의 개별 주식과 미국 외 시장은
+        지원하지 않습니다. 새 종목은 사전 등록한 평가를 통과해야 지원 목록에 오르며, 목록 밖 종목을 즉석에서 수집·계산하지 않습니다.
       </p>
     </MethodSection>
   );

@@ -25,7 +25,7 @@ SPY 차트와 과거 유사 국면을 살펴보는 React · TypeScript · Vite �
 | `/guide` | 이용 가이드 | 목차 + 10단계 안내(종목·기준일·방식·차트·Top 5·겹쳐 보기·비교·이후 20거래일·위험 지표·데이터 신뢰성, Phase 15). 이전 앵커 `#spy`는 1단계로 간다 |
 | `/method` | 분석 방법 | 9개 절(데이터·B2·E7 CNN·하이브리드·공통 CNN 다중 종목·HAR-X 위험·이후 20거래일·Phase 14 연구 결과·신뢰성과 타당성, Phase 15) |
 | `/service` | 시장 분석 (SPY) | 기존 분석 화면(사이드바 + 차트·AI 분석). 기본 종목 SPY |
-| `/service?ticker=QQQ` | 시장 분석 (QQQ) | 같은 화면, QQQ 데이터·분석(Phase 15). `&date=`·`&method=`는 한 번 읽고 주소에서 지운다 |
+| `/service?ticker=QQQ` | 시장 분석 (QQQ, NVDA는 `?ticker=NVDA`) | 같은 화면, 그 종목 데이터·분석(Phase 15·16). `&date=`·`&method=`는 한 번 읽고 주소에서 지운다 |
 | `/index.html`, 그 밖의 주소 | 홈으로 이동 | 없는 주소에서 빈 화면이 뜨지 않게 `/`로 보낸다 |
 
 - `BrowserRouter`를 쓴다. 운영 Caddy는 모든 경로에 `index.html`을 주므로 새로고침·직접 접속이 된다.
@@ -39,13 +39,13 @@ SPY 차트와 과거 유사 국면을 살펴보는 React · TypeScript · Vite �
 
 ## 다중 종목 (Phase 15, 공통 CNN)
 
-- 지원 종목은 서버 목록(`/api/v1/analysis/tickers`)이 정한다. 현재 SPY(기본)·QQQ. 개별 주식은 지원하지 않는다고 표시한다.
+- 지원 종목은 서버 목록(`/api/v1/analysis/tickers`)이 정한다. 현재 SPY(기본)·QQQ·NVDA. NVDA는 Phase 16 사전 등록 평가(개별 주식 4개 중 유일한 채택)를 통과한 개별 주식이고, 다른 개별 주식은 지원하지 않는다고 표시한다. 홈·분석 방법의 종목 표는 서버 목록을 받으면 그 종목·순서를, 받기 전에는 `SUPPORTED_TICKERS` 설명 순서를 쓴다(`src/features/home/shared/supportedTickers.ts`).
 - 머리글 종목 검색창(`src/features/header/TickerSearch.tsx`): 티커·정식 이름·확인된 한글/영문 별칭으로 찾고, 결과에 티커·이름·거래소·상태를 보여 준다. 키보드(위아래·Enter·Escape·Tab), 바깥 클릭·터치로 닫힘, 44px 터치 영역. 목록 밖 이름은 "지원 종목이 없어요"로 안내하고 이동하지 않는다.
 - 주소: `/service` = SPY, 그 밖은 `?ticker=QQQ`. 지원하지 않거나 형식이 틀린 티커는 `/service`(SPY)와 안내로 바꾸고 분석 API를 부르지 않는다. 주 메뉴 "시장 분석"은 마지막으로 본 종목으로 간다.
 - 종목 전환(push 이동): 고른 날짜(최신이 아니면)·방식·보기 설정·AI 보조지표를 이어 받는다. 그 종목의 분석 가능 기간 밖이면 가장 가까운 분석 가능일로 옮기고 이유를 알린다.
 - 이전 응답 혼용 방지: 종목마다 작업 영역을 새로 마운트하고(`key=ticker#seq`), 분석·health 응답의 `ticker`를 확인하며, 캐시 키(분석 `ticker|date|method|version`, 시세 `symbol|date|lookback`)에 종목을 넣는다. 시세 블록은 `series.symbol`이 화면 종목과 같을 때만 쓴다.
-- 개발용 저장본(`public/snapshot.json`)은 SPY 전용이다. QQQ 화면은 저장본을 쓰지 않는다(시세가 없으면 AI 누적 수익률).
-- 위험 지표: CNN 입력 공포지수(모든 종목 미국 VIX)와 HAR-X 입력 변동성지수(SPY = VIX, QQQ = VXN, 응답 `risk.harx_vol_index`)를 나눠 표시한다.
+- 개발용 저장본(`public/snapshot.json`)은 SPY 전용이다. QQQ·NVDA 화면은 저장본을 쓰지 않는다(시세가 없으면 AI 누적 수익률).
+- 위험 지표: CNN 입력 공포지수(모든 종목 미국 VIX)와 HAR-X 입력 변동성지수(SPY = VIX, QQQ·NVDA = VXN, 응답 `risk.harx_vol_index`)를 나눠 표시한다.
 
 ## 실행
 
@@ -143,7 +143,7 @@ npm run test:e2e
 - `src/features/chart/priceConsistency.ts`: 시세와 AI 데이터 대조(입력 20거래일, 이후 20거래일의 거래일·수익률·최대낙폭, AI 흐름과 결과값)
 - `src/features/chart/afterView.ts`, `AfterFlows.tsx`: 이후 구간 표시 규칙(관측 완료·일부·관측 전 문구, 색·중앙값·축 눈금)과 Top 5 이후 흐름 비교
 - `src/features/chart/`: SVG 차트, 기간·확대, 분할 비교, 하단 출처
-- `e2e/`: `app.spec.ts`(기존 흐름, 시세는 저장본 고정 픽스처), `prices.spec.ts`(시세 연동, 합성 응답), `analysis-requests.spec.ts`(요청 재사용·실패 날짜·HAR-X·Escape·Retry-After 안내·날짜 범위 안내·화면 재진입), `home.spec.ts`(홈·가이드 라우팅), `after-window.spec.ts`(이후 20거래일: 관측 전·일부·완료, 이어 그리기, 흐름 토글·중앙값, 확대·이동, 불일치·시세 끔·이전 AI 대체, 390px), `real-prices.spec.ts`(실제 시세 제공자 연동, `HISTOCK_REAL_PRICES=1`일 때만 실행·평소 건너뜀, 시세 값은 단언·파일에 남기지 않음, Phase 15 QQQ 1개 포함), `multi-ticker.spec.ts`(Phase 15: 검색창·키보드·QQQ 화면·전환·뒤로/앞으로/새로고침·날짜 이동 안내·지원하지 않는 티커·늦은 이전 응답·QQQ 시세 요청·이후 20거래일·모바일 터치, QQQ가 준비된 서버에서만, 요청 제한 간격 관리). 합성 시세를 쓰는 테스트는 `e2e/support/alignPaths.ts`로 분석 응답의 상대 흐름만 합성 시세와 맞춥니다(불일치 처리는 별도 테스트)
+- `e2e/`: `app.spec.ts`(기존 흐름, 시세는 저장본 고정 픽스처), `prices.spec.ts`(시세 연동, 합성 응답), `analysis-requests.spec.ts`(요청 재사용·실패 날짜·HAR-X·Escape·Retry-After 안내·날짜 범위 안내·화면 재진입), `home.spec.ts`(홈·가이드 라우팅), `after-window.spec.ts`(이후 20거래일: 관측 전·일부·완료, 이어 그리기, 흐름 토글·중앙값, 확대·이동, 불일치·시세 끔·이전 AI 대체, 390px), `real-prices.spec.ts`(실제 시세 제공자 연동, `HISTOCK_REAL_PRICES=1`일 때만 실행·평소 건너뜀, 시세 값은 단언·파일에 남기지 않음, Phase 15 QQQ 1개 포함), `multi-ticker.spec.ts`(Phase 15: 검색창·키보드·QQQ 화면·전환·뒤로/앞으로/새로고침·날짜 이동 안내·지원하지 않는 티커·늦은 이전 응답·QQQ 시세 요청·이후 20거래일·모바일 터치, QQQ가 준비된 서버에서만, Phase 16 NVDA 화면 1개는 NVDA가 준비된 서버에서만, 요청 제한 간격 관리). 합성 시세를 쓰는 테스트는 `e2e/support/alignPaths.ts`로 분석 응답의 상대 흐름만 합성 시세와 맞춥니다(불일치 처리는 별도 테스트)
 - `docs/design/HANDOFF.md`: 디자인 출처와 반영 범위
 
 ## 배포

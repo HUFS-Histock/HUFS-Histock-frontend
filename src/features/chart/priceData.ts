@@ -3,7 +3,7 @@ import { windowFor } from "./chartMath.ts";
 import { DEFAULT_TICKER } from "../../lib/tickers.ts";
 
 /** 시세 데이터 조회 규칙과 화면 문구. React와 분리해 단위 테스트한다. */
-/** 기본 시세 종목. 분석 화면은 선택한 종목(SPY·QQQ)의 시세를 받는다(요청 키에 종목이 들어간다). */
+/** 기본 시세 종목. 분석 화면은 선택한 종목(SPY·QQQ·NVDA)의 시세를 받는다(요청 키에 종목이 들어간다). */
 export const PRICE_SYMBOL = DEFAULT_TICKER;
 /** 개발용 로컬 저장본(public/snapshot.json)의 종목. 저장본은 기본 종목(SPY) AI 데이터로만 만든다 → 다른 종목 화면에는 쓰지 않는다. */
 export const SNAPSHOT_SYMBOL = DEFAULT_TICKER;

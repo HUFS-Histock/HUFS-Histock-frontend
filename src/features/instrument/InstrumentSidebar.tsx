@@ -20,7 +20,9 @@ export function InstrumentSidebar({ prices, displayDate, instrument: t }: Props)
       <small>‹ 미국 종목 / ETF</small>
       <div className="exchange">{t.exchange}</div>
       <div className="instrument" data-testid="instrument-heading">
-        <span className="symbol-icon">{t.ticker}</span>
+        <span className="symbol-icon" data-long={t.ticker.length > 3 || undefined}>
+          {t.ticker}
+        </span>
         <div>
           <small>
             {t.ticker} · {t.kind}

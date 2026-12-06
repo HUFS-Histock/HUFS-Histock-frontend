@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import type { APIRequestContext, Page, Route } from "@playwright/test";
 
 /**
- * Phase 15 다중 종목(SPY·QQQ): 종목 검색창, 종목별 분석 화면, URL·종목 전환, 이전 응답 혼용 방지, 종목별 시세 요청.
+ * Phase 15·16 다중 종목(SPY·QQQ·NVDA): 종목 검색창, 종목별 분석 화면, URL·종목 전환, 이전 응답 혼용 방지, 종목별 시세 요청.
  * 실제 백엔드·AI(공통 CNN, 종목별 데이터)를 쓴다. 기대값은 같은 실행 중 API 응답에서 읽는다(날짜를 하드코딩하지 않음).
  * 시세는 실행 중인 백엔드 설정을 그대로 쓴다(Oracle과 같은 미제공이면 차트는 AI 누적 수익률).
  */
@@ -88,12 +88,14 @@ test("search box lists only supported tickers with exchange and status, filters 
   await expect(options.filter({ hasText: "QQQ" })).toContainText("NASDAQ");
   await expect(options.filter({ hasText: "QQQ" })).toContainText("분석 가능");
   await expect(options.filter({ hasText: "SPY" })).toContainText("현재");
-  for (const [query, expected] of [["나스닥 100", "QQQ"], ["nasdaq100", "QQQ"], ["invesco", "QQQ"], ["s&p 500", "SPY"], ["에스앤피", "SPY"]] as const) {
+  const aliases: [string, string][] = [["나스닥 100", "QQQ"], ["nasdaq100", "QQQ"], ["invesco", "QQQ"], ["s&p 500", "SPY"], ["에스앤피", "SPY"]];
+  if (list.tickers.some((t) => t.ticker === "NVDA")) aliases.push(["엔비디아", "NVDA"], ["nvidia", "NVDA"]);
+  for (const [query, expected] of aliases) {
     await box.fill(query);
     await expect(options).toHaveCount(1);
     await expect(options.first()).toHaveAttribute("data-ticker", expected);
   }
-  for (const unsupported of ["AAPL", "TSLA", "애플"]) {
+  for (const unsupported of ["AAPL", "TSLA", "MSFT", "애플"]) {
     await box.fill(unsupported);
     await expect(options).toHaveCount(0);
     await expect(page.getByTestId("ticker-no-match")).toContainText("지원 종목이 없어요");
@@ -152,6 +154,54 @@ test("keyboard: arrows and Enter open QQQ; the page shows only QQQ names, exchan
   await expect(page.getByTestId("instrument-info")).toContainText("Invesco QQQ Trust");
   await expect(page.getByTestId("instrument-info")).toContainText("VXN");
   await expect(page.getByTestId("instrument-info")).toContainText(`${qh.date_start} ~ ${qh.date_end}`);
+  expect(errors).toEqual([]);
+});
+
+// Phase 16: 사전 등록 평가를 통과한 개별 주식 NVDA. QQQ와 같은 등록부 경로라 화면 규칙도 같다(종목 안 검색, VXN HAR-X, 종목 시세만).
+test("NVDA opens from its Korean name: individual-stock names, VXN risk index, NVDA-only cases and prices", async ({ page, request }) => {
+  const list = await listing(request);
+  test.skip(!list.tickers.some((t) => t.ticker === "NVDA" && t.status === "ready"), "NVDA가 준비된 서버에서만 실행");
+  const errors = collectErrors(page);
+  const searches = trackSearches(page);
+  const symbols = new Set<string>();
+  let switched = false; // 전환 전 SPY 화면의 정상 시세 요청은 세지 않는다
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (switched && url.pathname.endsWith("/api/v1/prices")) symbols.add(url.searchParams.get("symbol") ?? "");
+  });
+  const nh = await health(request, "NVDA");
+  const api = await apiJson(request, `/api/v1/analysis/search?ticker=NVDA&date=${nh.date_end}&method=hybrid&cases=5&explain=true`);
+  expect(api.ticker).toBe("NVDA");
+  await page.goto("/service");
+  // SPY 화면의 첫 분석·시세 요청이 끝난 뒤 전환한다(요청 이벤트가 테스트에 늦게 도착해 전환 뒤 요청으로 세지는 것을 막음).
+  await expect(sidebar(page)).toContainText("SPY");
+  await page.waitForLoadState("networkidle");
+  const box = searchBox(page);
+  await box.fill("엔비디아");
+  const switchedAt = searches.length;
+  switched = true;
+  await box.press("Enter");
+  await expect(page).toHaveURL("/service?ticker=NVDA");
+  await expect(sidebar(page)).toContainText("NVDA · 미국 개별 주식");
+  await expect(sidebar(page)).toContainText("NVIDIA");
+  await expect(page.locator(".exchange")).toHaveText("NASDAQ");
+  await expect(page.getByTestId("sidebar-harx-index")).toHaveText("VXN");
+  await openAnalysis(page);
+  await expect(page.locator(".result-caption")).toContainText(nh.date_end);
+  await expect(page.locator("#analysis-date-range")).toContainText(`${nh.date_start} ~ ${nh.date_end}`);
+  await expect(page.getByTestId("volatility").locator("xpath=..")).toContainText("HAR-X(VXN)");
+  await expect(page.getByTestId("market-vix")).toContainText("CNN 입력 공포지수");
+  for (const c of api.cases as { date: string }[]) await expect(page.locator(".analysis-section")).toContainText(c.date.replaceAll("-", "."));
+  await expect(page.locator(".layout")).not.toContainText("SPDR");
+  await expect(page.locator(".layout")).not.toContainText("Invesco");
+  expect(searches.slice(switchedAt).filter((s) => s.ticker !== "NVDA"), "NVDA 화면은 NVDA 분석만 요청한다").toEqual([]);
+  await expect(page.getByTestId("price-source")).not.toHaveAttribute("data-status", "loading");
+  expect([...symbols], "NVDA 화면은 NVDA 시세만 요청한다").toEqual(["NVDA"]);
+  await expect(page.getByTestId("price-source")).not.toHaveAttribute("data-status", "snapshot");
+  await page.getByRole("button", { name: "종목정보" }).click();
+  await expect(page.getByTestId("instrument-info")).toContainText("NVIDIA Corporation");
+  await expect(page.getByTestId("instrument-info")).toContainText("다른 개별 주식으로 넓히지 않습니다");
+  await expect(page.getByTestId("instrument-info")).toContainText(`${nh.date_start} ~ ${nh.date_end}`);
   expect(errors).toEqual([]);
 });
 

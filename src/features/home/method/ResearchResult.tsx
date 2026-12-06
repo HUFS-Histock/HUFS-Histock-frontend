@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { MethodSection } from "./MethodSection";
 import { PHASE14 as P, signed, verdict } from "./phase14";
+import { PHASE16 } from "./phase16";
 
 /** 숲 그림(forest plot)의 가로축 범위: 모든 CI 하한(−0.0577)과 허용 한계(+0.010)를 담는다. */
 const AXIS = { min: -0.06, max: 0.02 };
@@ -11,22 +12,22 @@ const pos = (v: number) => `${(((v - AXIS.min) / (AXIS.max - AXIS.min)) * 100).t
 const YEARS = { min: 2005, max: 2027 };
 const yearPos = (y: number) => ((y - YEARS.min) / (YEARS.max - YEARS.min)) * 100;
 const SPANS: { label: string; detail: string; from: number; to: number; kind: "data" | "train" | "select" | "eval" }[] = [
-  { label: "QQQ 원자료", detail: "2005-01-03부터", from: 2005, to: 2027, kind: "data" },
-  { label: "서비스 분석 기간", detail: "2008-03-28부터(SPY·QQQ)", from: 2008.24, to: 2027, kind: "data" },
+  { label: "QQQ·NVDA 원자료", detail: "2005-01-03부터", from: 2005, to: 2027, kind: "data" },
+  { label: "서비스 분석 기간", detail: "2008-03-28부터(SPY·QQQ·NVDA)", from: 2008.24, to: 2027, kind: "data" },
   { label: "CNN 학습", detail: "SPY 2008~2021(2019~2021은 설정 선택용 검증 후 재학습)", from: 2008, to: 2022, kind: "train" },
   { label: "설정 선택", detail: "2014~2021 롤링 검증(λ·HAR-X 입력)", from: 2014, to: 2022, kind: "select" },
   { label: "독립 평가", detail: `${P.evalStart} ~ ${P.evalEnd} · ${P.evalDays.toLocaleString()}일`, from: 2022, to: 2026.84, kind: "eval" },
 ];
 
-/** 5절 연구 결과와 한계(이전 8절 Phase 14 연구 + 9절 타당성): 요약·기간·한계는 펼쳐 두고, 세부 수치는 접어 둔다. */
+/** 5절 연구 결과와 한계(Phase 14 QQQ + Phase 16 개별 주식 + 타당성): 요약·기간·한계는 펼쳐 두고, 세부 수치는 접어 둔다. */
 export default function ResearchResult() {
   const main = verdict(P.d1.hi);
   return (
     <MethodSection
       n={5}
       title="연구 결과와 한계"
-      note="Phase 14 · 결과 확인 전 판정 기준 고정"
-      lead="SPY로 학습한 CNN을 다시 학습하지 않고 QQQ에 써도 되는지, 판정 기준을 먼저 고정한 뒤 2022년 이후 독립 구간에서 확인했습니다."
+      note="Phase 14·16 · 결과 확인 전 판정 기준 고정"
+      lead="SPY로 학습한 CNN을 다시 학습하지 않고 다른 종목에 써도 되는지, 판정 기준을 먼저 고정한 뒤 2022년 이후 구간에서 확인했습니다(QQQ는 Phase 14, 개별 주식은 Phase 16)."
     >
       <dl className="research-cards" data-testid="phase14-summary">
         <div>
@@ -51,6 +52,46 @@ export default function ResearchResult() {
           </dd>
         </div>
       </dl>
+      <article data-testid="phase16-summary">
+        <h3>개별 주식 확장 (Phase 16)</h3>
+        <div className="table-scroll">
+          <table className="portal-table research-table" data-testid="phase16-table">
+            <caption>
+              개별 주식 4개 판정 · {PHASE16.evalStart} ~ {PHASE16.evalEnd} · 하이브리드 − B2 변동성 오차 차이(음수면 하이브리드가 정확)
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">종목</th>
+                <th scope="col">판정</th>
+                <th scope="col">차이 [95% CI]</th>
+                <th scope="col">통과하지 못한 조건</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PHASE16.stocks.map((s) => (
+                <tr key={s.ticker} data-verdict={s.verdict}>
+                  <th scope="row">{s.ticker}</th>
+                  <td>{s.verdict === "채택" ? "채택 · 지원" : `${s.verdict} · 미지원`}</td>
+                  <td>
+                    {signed(s.d1.diff)} [{signed(s.d1.lo)}, {signed(s.d1.hi)}]
+                  </td>
+                  <td>{s.failed.length ? s.failed.join(", ") : "없음"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="method-bullets">
+          <li>
+            모든 조건(비열등·블록 길이 강건성·CNN이 무작위보다 나음·과거 평균보다 나음·HAR-X·급락 확률)을 통과한 NVDA만 지원 목록에 올렸습니다. 종목이 4개라
+            주 판정은 보정한 98.75% CI로 확인했습니다.
+          </li>
+          <li>
+            네 종목은 현재 크게 성장한 대형주라 선택 편향이 있고, NVDA 결과를 개별 주식 일반으로 넓히지 않습니다. NVDA는 2022년 이후 20거래일 안 5% 급락이{" "}
+            {Math.round(PHASE16.nvdaCrashRate * 1000) / 10}%의 날에 일어나, 공통 5% 기준의 급락 확률은 정보가 적습니다.
+          </li>
+        </ul>
+      </article>
       <figure className="research-timeline" aria-labelledby="research-timeline-cap">
         <figcaption id="research-timeline-cap">서비스 데이터 기간과 모델 평가 기간</figcaption>
         <ol>
@@ -79,7 +120,7 @@ export default function ResearchResult() {
           <h3>결과를 읽을 때의 한계</h3>
           <ul className="method-bullets">
             <li>하이브리드의 이점은 2022년 고변동성 구간에 몰려 있고, VIX 15 미만에서는 B2가 더 정확했습니다.</li>
-            <li>QQQ는 SPY와 일간 수익률 상관이 {P.correlation}으로 높아 옮기기 쉬운 사례입니다. 개별 주식에 같은 결과를 기대할 근거는 아닙니다.</li>
+            <li>QQQ는 SPY와 일간 수익률 상관이 {P.correlation}으로 높아 옮기기 쉬운 사례였습니다. 개별 주식은 위 표처럼 종목마다 따로 평가했습니다.</li>
             <li>급락 확률은 2022년 이후 실제 비율보다 낮게 나왔고, 이웃의 수익률 범위는 과거 전체 분포보다 정확하지 않았습니다.</li>
             <li>CNN은 2021년까지 학습한 고정 모델이라, 그 이전 날짜의 결과는 당시의 실시간 예측이나 누수 없는 백테스트가 아닙니다.</li>
           </ul>

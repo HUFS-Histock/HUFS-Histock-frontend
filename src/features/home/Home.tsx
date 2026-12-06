@@ -8,7 +8,7 @@ import { serviceHref, useLatestAnalysis } from "./shared/useLatestAnalysis";
 
 /**
  * 홈: 연결된 AI 서버의 최신 정상 분석 결과를 보여 주는 포털 화면(메인 + 오른쪽 보조 영역).
- * 최신 분석은 기본 종목 SPY다(지원 종목 SPY·QQQ, QQQ는 '종목별 분석'에서 분석 화면으로 연다).
+ * 최신 분석은 기본 종목 SPY다(지원 종목 SPY·QQQ·NVDA, 나머지는 '종목별 분석'에서 분석 화면으로 연다).
  */
 export default function Home() {
   const latest = useLatestAnalysis();

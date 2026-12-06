@@ -5,7 +5,7 @@ import { featureObsDate, observationNote } from "./dataQuality";
 /**
  * 질의일의 관측된 시장 상태. 아래 카드의 '이후 20거래일 추정'과 구분되는 과거·현재 값이다.
  * 마지막 거래일에는 VIX가 FRED에 다음 날 게시되어 직전 관측값일 수 있으므로, 그날 종가처럼 쓰지 않고 실제 관측일을 함께 적는다.
- * VIX는 CNN 입력 공포지수(모든 종목 공통 미국 VIX)다. 위험 추정(HAR-X)이 다른 변동성지수를 쓰면(QQQ = VXN) 그 값을 따로 보여 준다.
+ * VIX는 CNN 입력 공포지수(모든 종목 공통 미국 VIX)다. 위험 추정(HAR-X)이 다른 변동성지수를 쓰면(QQQ·NVDA = VXN) 그 값을 따로 보여 준다.
  */
 export function MarketState({ query, harx = null }: { query: Analysis["query"]; harx?: VolIndex | null }) {
   // 파서는 항상 null을 채우지만, 이전 형식으로 만든 상태가 남아 있어도 화면이 깨지지 않게 == null로 비교한다.

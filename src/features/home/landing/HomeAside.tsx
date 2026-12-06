@@ -32,7 +32,7 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
           <dd>
             <span>지원 종목</span>
             <b>
-              <Link to={tickerHref("SPY")}>SPY</Link> · <Link to={tickerHref("QQQ")}>QQQ</Link>
+              <Link to={tickerHref("SPY")}>SPY</Link> · <Link to={tickerHref("QQQ")}>QQQ</Link> · <Link to={tickerHref("NVDA")}>NVDA</Link>
             </b>
           </dd>
           <dd>
@@ -86,7 +86,7 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
         </h2>
         <ul className="portal-list plain">
           <li>
-            <b>공통 CNN</b> SPY로 학습한 E7 CNN 하나를 SPY·QQQ가 함께 쓰고, 임베딩·검색 후보·위험 통계는 종목마다 따로 계산합니다.
+            <b>공통 CNN</b> SPY로 학습한 E7 CNN 하나를 모든 지원 종목이 함께 쓰고, 임베딩·검색 후보·위험 통계는 종목마다 따로 계산합니다.
           </li>
           <li>
             <b>유사도</b> 통계 요약(B2)과 CNN 패턴(E7) 점수를 함께 반영해 같은 종목의 닮은 과거 구간을 찾습니다.
@@ -95,7 +95,7 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
             <b>이후 20거래일</b> 과거 사례가 기준일 뒤 실제로 어떻게 움직였는지 비교합니다. 현재의 이후 구간은 관측 전이면 비워 둡니다.
           </li>
           <li>
-            <b>위험 지표</b> 종목별 HAR-X 변동성 추정(SPY는 VIX, QQQ는 VXN 입력)과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
+            <b>위험 지표</b> 종목별 HAR-X 변동성 추정(SPY는 VIX, QQQ·NVDA는 VXN 입력)과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
           </li>
           <li>
             <b>데이터 신뢰성</b> 새 데이터는 검증을 통과해야 반영되고, 실패하면 갱신을 보류한 채 마지막 정상 데이터로 분석합니다.

@@ -12,7 +12,7 @@ const MENU = [
 ] as const;
 
 type Props = {
-  /** 분석 화면에서만 종목 검색창을 보여 준다(지원 종목 SPY·QQQ 사이를 오간다). */
+  /** 분석 화면에서만 종목 검색창을 보여 준다(지원 종목 사이를 오간다). */
   instrument?: TickerSearchProps;
 };
 

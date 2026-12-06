@@ -252,6 +252,11 @@
     border-radius: 50%;
     font-weight: 700;
   }
+  /* 4글자 이상 티커(NVDA 등)는 같은 원 안에 들어가게 글자만 줄인다(3글자 SPY·QQQ는 그대로) */
+  .symbol-icon[data-long] {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
   .instrument h1 {
     font-size: 17px;
     margin: 6px 0 0;
@@ -2594,7 +2599,8 @@
   /* 홈: 종목별 분석 카드(표 클래스를 쓰지 않음) */
   .home-tickers {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 종목 수만큼 한 줄에(좁으면 줄바꿈). 2개일 때는 이전과 같은 두 칸 */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     gap: 8px;
     margin: 0;
     padding: 0;

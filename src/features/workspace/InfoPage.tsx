@@ -16,7 +16,7 @@ export function InfoPage({ instrument: t, health }: { instrument: Instrument; he
         입력으로 씁니다.
         {health?.status === "ok" && ` 분석 가능 기간은 ${health.date_start} ~ ${health.date_end}입니다.`}
       </p>
-      <p>현재 지원 종목은 SPY와 QQQ입니다. 개별 주식은 아직 지원하지 않습니다.</p>
+      <p>현재 지원 종목은 SPY, QQQ, NVDA입니다. 개별 주식은 같은 기준으로 평가한 4개 중 기준을 모두 통과한 NVDA만 지원합니다.</p>
     </div>
   );
 }
