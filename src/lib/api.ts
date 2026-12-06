@@ -14,10 +14,20 @@ export type Feature = {
   diff_sd: number | null;
   text: string | null;
 };
+/**
+ * 기준일(D0) 다음 거래일부터의 실제 SPY 흐름(AI `path_after`, 설명·시각화 전용).
+ * - returns[k] = D+(k+1) 종가 ÷ D0 종가 − 1. D0는 넣지 않는다(직전 20일 path의 마지막 날과 겹치지 않음).
+ * - dates: 실제 거래일(휴장일 제외). observed = dates.length ≤ horizon. observed < horizon이면 나머지는 아직 관측 전(미확정).
+ * - 사례는 질의일까지 끝난 구간만 받는다(질의일보다 늦은 날이 있으면 형식 오류로 보고 null).
+ * 이전 AI는 보내지 않는다(null) → 화면은 이후 구간을 그리지 않는다.
+ */
+export type AfterPath = { dates: string[]; returns: number[]; observed: number; horizon: number };
 export type Case = Outcome & {
   date: string;
   similarity: number;
   path: number[] | null;
+  /** explain.path_after: 사례일 이후 20거래일의 실제 흐름(질의일까지 관측 완료). */
+  after: AfterPath | null;
   summary: string | null;
   /** 이하 설명용 선택 필드: 누락·null·형식 오류면 null(빈 배열)이고 핵심 분석은 유지된다. */
   vix: number | null;
@@ -84,6 +94,8 @@ export type Analysis = {
     date: string;
     requested: string;
     path: number[] | null;
+    /** query.path_after: 질의일 이후 데이터 마지막 날까지 관측된 흐름(최신 질의일은 observed 0). */
+    after: AfterPath | null;
     /** 질의일에 쓰인 VIX(지수). 마지막 거래일에는 직전 관측값일 수 있다 → inputs_asof로 확인. */
     vix: number | null;
     /** 질의일까지 최근 20거래일 실현 변동성(연율화 소수). */
@@ -246,6 +258,29 @@ function optionalText(value: unknown): string | null {
 }
 const COSINE_MIN = -1 - 1e-6,
   COSINE_MAX = 1 + 1e-6;
+/**
+ * path_after(선택 필드): 형식이 맞지 않으면 null(이후 구간을 그리지 않음)이고 핵심 분석은 유지한다.
+ * anchor(D0)보다 늦고 오름차순인 거래일, 같은 길이의 수익률(−100% 초과), observed = 길이 ≤ horizon.
+ * limit가 있으면 마지막 날이 limit 이하여야 한다(사례의 이후 구간이 질의일을 넘으면 질의 시점에 몰랐던 값).
+ */
+function afterPath(value: unknown, anchor: string, limit?: string): AfterPath | null {
+  const v = record(value);
+  if (!v || !Array.isArray(v.dates) || !Array.isArray(v.spy_cum_return)) return null;
+  const horizon = optionalInt(v.horizon, 1, 250),
+    observed = optionalInt(v.observed, 0, 250);
+  const dates = v.dates.map(optionalDate),
+    returns = v.spy_cum_return.map((r) => optionalNumber(r));
+  if (horizon === null || observed === null || observed > horizon) return null;
+  if (dates.length !== observed || returns.length !== observed) return null;
+  let previous = anchor;
+  for (let k = 0; k < observed; k++) {
+    const d = dates[k], r = returns[k];
+    if (d === null || d <= previous || r === null || r <= -1) return null;
+    previous = d;
+  }
+  if (limit && observed && previous > limit) return null;
+  return { dates: dates as string[], returns: returns as number[], observed, horizon };
+}
 function textList(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((v): v is string => typeof v === "string")
@@ -403,6 +438,7 @@ export function parseAnalysis(value: unknown): Analysis {
       date: caseDate,
       similarity: number(c.similarity),
       path: path(explanation?.path),
+      after: afterPath(explanation?.path_after, caseDate, queryDate),
       summary:
         explanation?.summary == null ? null : string(explanation.summary),
       vix: optionalNumber(c.vix, 0),
@@ -433,6 +469,7 @@ export function parseAnalysis(value: unknown): Analysis {
       date: queryDate,
       requested: date(q.requested),
       path: path(q.path),
+      after: afterPath(q.path_after, queryDate),
       vix: optionalNumber(q.vix, 0),
       realized_vol_20d: optionalNumber(q.realized_vol_20d, 0),
       inputs_asof: inputsAsOf(q.inputs_asof, queryDate),

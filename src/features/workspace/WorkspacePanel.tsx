@@ -6,6 +6,7 @@ import { ChartToolbar } from "../chart/ChartToolbar";
 import { CaseStrip } from "../chart/CaseStrip";
 import { Chart } from "../chart/Chart";
 import { SplitComparison } from "../chart/SplitComparison";
+import { AfterFlows } from "../chart/AfterFlows";
 import { RangeControls } from "../chart/RangeControls";
 import { PanelFooter } from "../chart/PanelFooter";
 import { AnalysisSection } from "../analysis/AnalysisSection";
@@ -149,6 +150,7 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                 onHover={chart.hoverCase}
                 onSelect={selectCase}
                 stripRef={caseStrip}
+                afterToggle={chart.afterAvailable ? { on: chart.showAfter, onToggle: () => chart.setShowAfter(!chart.showAfter) } : null}
               />
             )}
             {chart.selected ? (
@@ -159,7 +161,17 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                   prices={prices}
                   result={analysis.result}
                   chartType={chart.chartType}
+                  pastAfter={chart.afterSpec(chart.selected.date, "past")}
+                  currentAfter={chart.afterSpec(chart.displayDate, "current")}
                 />
+                {chart.afterOn && analysis.result && (
+                  <AfterFlows
+                    cases={analysis.result.cases}
+                    afterFor={prices.afterFor}
+                    neighbors={analysis.result.risk.n_neighbors}
+                    selectedDate={chart.selected.date}
+                  />
+                )}
                 <CaseEvidence
                   selected={chart.selected}
                   result={analysis.result}
@@ -173,12 +185,14 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                   candles={chart.usableCandles}
                   history={chart.historyCandles}
                   path={analysis.result?.query.path}
+                  after={chart.afterSpec(chart.displayDate, "current")}
                   comparison={
                     chart.hovered
                       ? {
                           candles: chart.pastCandles(chart.hovered),
                           path: chart.hovered.path,
                           date: chart.hovered.date,
+                          after: chart.afterSpec(chart.hovered.date, "past"),
                         }
                       : null
                   }
@@ -193,6 +207,14 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                   activeValue={chart.compare || chart.hovered ? 20 : chart.activePeriod}
                   onPick={chart.pickPeriod}
                 />
+                {chart.afterOn && chart.compare && analysis.result && (
+                  <AfterFlows
+                    cases={analysis.result.cases}
+                    afterFor={prices.afterFor}
+                    neighbors={analysis.result.risk.n_neighbors}
+                    selectedDate={null}
+                  />
+                )}
               </>
             )}
             {prices.labels.notice && (

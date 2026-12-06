@@ -20,6 +20,7 @@ function caseOf(overrides: Partial<Case> = {}): Case {
     date: "2018-10-15",
     similarity: 0.721,
     path: null,
+    after: null,
     summary: null,
     fwd_return_20d: -0.007,
     fwd_vol_20d: 0.22,

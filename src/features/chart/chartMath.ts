@@ -72,6 +72,7 @@ export function dateTicks(dates: string[], start: number, count: number) {
   };
   const ticks: { index: number; text: string }[] = [];
   dates.slice(start, start + count).forEach((date, index) => {
+    if (!date) return; // 아직 관측되지 않은 이후 구간 칸(날짜 없음)
     const previous = dates[start + index - 1];
     const monthChanged = !previous || previous.slice(0, 7) !== date.slice(0, 7);
     const month = Number(date.slice(5, 7));
@@ -80,6 +81,12 @@ export function dateTicks(dates: string[], start: number, count: number) {
       ticks.push({ index, text: `${month}/${day}` });
     } else if (count <= 40) {
       // A Monday holiday is labeled at that week's first available trading day.
+      // The very first date of the data starts a partial week: label it only if the next week starts 4+ slots later (no overlap).
+      const all = dates.slice(start, start + count);
+      if (!previous && start + index === 0) {
+        const next = all.findIndex((d, k) => k > index && d && week(d) !== week(date));
+        if (next >= 0 && next - index < 4) return;
+      }
       if (!previous || week(date) !== week(previous)) ticks.push({ index, text: `${month}/${day}` });
     } else if (monthChanged) {
       ticks.push({ index, text: `${month}월` });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Analysis, Case } from "../../lib/api";
 import type { PriceData } from "./usePriceData";
+import { chartAfter } from "./afterView";
 
 /**
  * 차트 화면 상태: 캔들/선, 조회 기간, Top 5 비교, 케이스 호버·선택.
@@ -17,6 +18,8 @@ export function useChartView(
     [compare, setCompare] = useState(false);
   const [hovered, setHovered] = useState<Case | null>(null),
     [selected, setSelected] = useState<Case | null>(null);
+  // 기준일 이후 20거래일 표시(Top 5 비교 화면). 기본 켬, 사용자가 끄면 화면 안에서 유지된다.
+  const [showAfter, setShowAfter] = useState(true);
 
   // 새 분석 결과가 도착하면 이전 결과의 비교 선택을 버린다.
   useEffect(() => {
@@ -86,6 +89,13 @@ export function useChartView(
   const activePeriod = availablePeriods.includes(period) ? period : 20;
   const usableCandles =
     chartCandles ?? (chartCount !== 20 && !hovered ? current20 : null);
+  /** AI가 이후 흐름을 줄 때(새 AI)만 쓸 수 있다. 이전 AI는 기존 20거래일 화면 그대로. */
+  const afterAvailable = !!result?.query.after;
+  /** Top 5 비교(겹쳐 보기·좌우 비교)에서 이후 구간을 그리는가. 20/60/120 일반 조회는 그대로 둔다. */
+  const afterOn = showAfter && afterAvailable && (compare || !!hovered || !!selected);
+  /** 차트에 넘길 이후 구간: 질의일은 current(관측분만), 사례는 past(실제 결과). */
+  const afterSpec = (date: string | undefined, role: "past" | "current") =>
+    afterOn && date ? chartAfter(prices.afterFor(date), role) : null;
   const selectedRank =
     selected && result
       ? result.cases.findIndex((c) => c.date === selected.date) + 1
@@ -110,6 +120,11 @@ export function useChartView(
     usableCandles,
     historyCandles,
     pastCandles,
+    showAfter,
+    setShowAfter,
+    afterAvailable,
+    afterOn,
+    afterSpec,
     hoverCase,
     selectCase,
     compareTop5,

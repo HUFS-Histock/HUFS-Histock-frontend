@@ -2424,6 +2424,147 @@
     min-height: 0;
     padding: 0;
   }
+  /* 기준일(D0) 이후 20거래일: Top 5 비교의 토글, 차트 이후 구역 문구, Top 5 이후 흐름 비교 */
+  .comparison-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .after-toggle {
+    font-size: 11px;
+    padding: 5px 10px;
+    color: var(--muted);
+  }
+  .after-toggle[aria-pressed="true"] {
+    color: #191c21;
+    border-color: #b8c0cb;
+    background: #f5f7fa;
+  }
+  .chart svg text.after-label {
+    font-size: 11px;
+    fill: #6b7380;
+  }
+  .chart svg text.after-label,
+  .chart svg text.after-pending {
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+  .chart svg text.after-pending {
+    font-size: 12px;
+    fill: #7d8592;
+  }
+  .after-flows {
+    margin-top: 20px;
+    padding: 16px 18px;
+    background: #f8f9fb;
+    font-size: 12px;
+  }
+  .after-flows-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .after-flows-head h3 {
+    font-size: 14px;
+    margin: 0;
+  }
+  .after-flows-head small {
+    color: var(--muted);
+    font-weight: normal;
+    margin-left: 6px;
+  }
+  .after-flows-readout {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 24px;
+    margin-top: 8px;
+    color: #4b525c;
+  }
+  .after-flows-readout span,
+  .after-flows-legend button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .after-flows-readout i,
+  .after-flows-legend i {
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+    flex: none;
+  }
+  .after-flows-readout i.median {
+    background: repeating-linear-gradient(90deg, #5b6370 0 4px, transparent 4px 6px);
+  }
+  .after-flows svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 4px;
+    background: #fff;
+    border-radius: 6px;
+  }
+  .after-flows svg:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .after-flows svg text {
+    font: 11px Arial, sans-serif;
+    fill: #89909b;
+  }
+  .after-flows-legend {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .after-flows-legend button {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    text-align: left;
+    white-space: normal;
+  }
+  .after-flows-legend button[aria-pressed="false"] {
+    color: var(--muted);
+    background: #f3f4f6;
+  }
+  .after-flows-legend button[aria-pressed="false"] i {
+    opacity: 0.35;
+  }
+  .after-flows-legend button.selected {
+    border-color: #c8a5ee;
+  }
+  .after-flows-legend .date {
+    font-weight: bold;
+  }
+  .after-flows-legend em {
+    font-style: normal;
+    font-weight: bold;
+  }
+  .after-flows-note {
+    margin: 10px 0 0;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media (max-width: 760px) {
+    .after-flows {
+      padding: 12px;
+    }
+    .after-flows-legend button {
+      font-size: 11px;
+    }
+  }
 }
 
 /* 홈·이용 가이드·분석 방법 화면 전환(팀원 구현 1cdef71을 위아래 방향으로 바꿔 복구). 머리글·메뉴·바닥글은 그대로 두고

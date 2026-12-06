@@ -1,4 +1,4 @@
-import type { Candle, Health, PriceSeries } from "../../lib/api.ts";
+import type { AfterPath, Candle, Health, PriceSeries } from "../../lib/api.ts";
 import { windowFor } from "./chartMath.ts";
 
 /** 시세 데이터 조회 규칙과 화면 문구. React와 분리해 단위 테스트한다. */
@@ -16,6 +16,32 @@ export const DISABLED = "PRICE_PROVIDER_DISABLED";
 export type PriceRequest = { key: string; endDate: string; lookback: number };
 export function priceRequest(endDate: string, lookback: number): PriceRequest {
   return { key: `${PRICE_SYMBOL}|${endDate}|${lookback}`, endDate, lookback };
+}
+
+/**
+ * 과거 사례 요청. AI가 이후 흐름(path_after)을 주면 이후 구간까지 한 번에 받는다:
+ * end = D+n(이후 구간 마지막 거래일), lookback = 20 + n → 입력 20거래일·첫날 등락용 직전 1거래일·D0·이후 n거래일.
+ * 이후 흐름이 없으면(이전 AI) 기존처럼 end = 사례일, lookback = 20. 거래일은 AI가 준 실제 거래일을 쓴다(달력 +20일 아님).
+ */
+export function caseRequest(c: { date: string; after: AfterPath | null }): PriceRequest {
+  const n = c.after?.observed ?? 0;
+  return n ? priceRequest(c.after!.dates[n - 1], CASE_LOOKBACK + n) : priceRequest(c.date, CASE_LOOKBACK);
+}
+/** 질의일 이후 관측된 구간: D0와 이후 n거래일(lookback = n). 최신 기준일처럼 관측 전이면 요청하지 않는다(null). */
+export function queryAfterRequest(after: AfterPath | null): PriceRequest | null {
+  const n = after?.observed ?? 0;
+  return n ? priceRequest(after!.dates[n - 1], n) : null;
+}
+/**
+ * 받아 둔 블록 하나 안에서 D0 일봉과 바로 다음 n개 일봉. 블록을 합치지 않는다(블록 사이 공백을 연속으로 오인하지 않음).
+ * 날짜가 AI의 거래일과 같은지는 여기서 보지 않는다 → priceConsistency.checkAfters가 대조한다.
+ */
+export function followingCandles(blocks: Candle[][], d0: string, n: number): { base: Candle; next: Candle[] } | null {
+  for (const block of blocks) {
+    const k = block.findIndex((c) => c.date === d0);
+    if (k >= 0 && k + n < block.length) return { base: block[k], next: block.slice(k + 1, k + 1 + n) };
+  }
+  return null;
 }
 
 export type PriceEntry =

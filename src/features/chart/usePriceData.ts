@@ -1,19 +1,34 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { ApiError, fetchPrices } from "../../lib/api";
-import type { Analysis, Candle, Snapshot } from "../../lib/api";
+import type { AfterPath, Analysis, Candle, Snapshot } from "../../lib/api";
 import { windowFor } from "./chartMath";
 import {
   CASE_LOOKBACK,
   MAIN_LOOKBACK,
   PRICE_SYMBOL,
+  caseRequest,
   findWindow,
+  followingCandles,
   priceLabels,
   priceRequest,
   priceStatus,
+  queryAfterRequest,
   snapshotMode,
 } from "./priceData";
 import type { PriceEntry, PriceRequest } from "./priceData";
-import { checkWindows, diffText } from "./priceConsistency";
+import { afterDifference, afterMatchesOutcome, checkAfters, checkWindows, diffText } from "./priceConsistency";
+
+/**
+ * 기준일(D0) 이후 구간 표시 데이터.
+ * - path: AI 이후 흐름(관측된 거래일·D0 종가 대비 누적 수익률). returns가 null이면 AI 결과값과 맞지 않아 그리지 않는다.
+ * - candles: 시세 일봉(관측분). 거래일·수익률이 AI와 맞을 때만 준다(없으면 차트는 AI 누적 수익률로 그린다).
+ */
+export type AfterView = {
+  path: AfterPath;
+  returns: number[] | null;
+  candles: Candle[] | null;
+  issue: "ai" | "prices" | null;
+};
 
 /** 받아 둔 응답 수 상한. 화면에 필요한 요청(현재 기준일·현재 Top 5)은 지우지 않는다. */
 const MAX_ENTRIES = 40;
@@ -48,9 +63,16 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   const main = displayDate ? priceRequest(displayDate, MAIN_LOOKBACK) : null;
   const mainKey = main?.key ?? null;
   const explicitSnapshot = dev && !!snapshot && analysisSource === "snapshot";
-  const caseDates = result?.cases.map((c) => c.date) ?? [];
-  const caseKey = caseDates.join(",");
-  needed.current = new Set([mainKey ?? "", ...caseDates.map((d) => priceRequest(d, CASE_LOOKBACK).key)]);
+  // 사례 요청: 이후 흐름이 있으면 이후 구간까지 한 번에(end = D+20, lookback = 40). caseRequest 참고.
+  const casePlan = (result?.cases ?? []).map((c) => ({ date: c.date, after: c.after, request: caseRequest(c) }));
+  const caseKey = casePlan.map((c) => c.request.key).join(",");
+  const plan = useRef(casePlan);
+  plan.current = casePlan;
+  // 과거 기준일의 관측된 이후 구간(최신 기준일은 관측 전이라 요청하지 않음).
+  const queryAfter = result ? queryAfterRequest(result.query.after) : null;
+  const queryAfterKey = queryAfter?.key ?? null;
+  const queryDate = result?.query.date ?? null;
+  needed.current = new Set([mainKey ?? "", ...casePlan.map((c) => c.request.key), queryAfterKey ?? ""]);
 
   function trim() {
     for (const [key, entry] of entries.current) {
@@ -130,15 +152,25 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   const mainOk = mainEntry?.state === "ok";
 
   // 현재 기준일 시세를 받은 뒤에만 사례 구간을 받는다(시세 API가 꺼졌거나 실패하면 사례 요청도 보내지 않는다).
+  // 이미 받은 블록(현재 기준일 240개 등)에 입력 구간과 이후 구간이 모두 있으면 요청하지 않는다.
   useEffect(() => {
     if (!mainOk || !caseKey) return;
     const blocks = okBlocks(entries.current);
-    const requests = caseKey
-      .split(",")
-      .map((d) => priceRequest(d, CASE_LOOKBACK))
-      .filter((r) => wanted(r.key) && !findWindow(blocks, r.endDate, CASE_LOOKBACK + 1));
+    const requests = plan.current
+      .filter(({ date, after, request }) =>
+        wanted(request.key) &&
+        !(findWindow(blocks, date, CASE_LOOKBACK + 1) && (!after?.observed || followingCandles(blocks, date, after.observed))))
+      .map((c) => c.request);
     return begin(requests);
   }, [mainOk, caseKey, retryToken]);
+
+  // 과거 기준일: 관측된 이후 구간(D0 + 이후 n거래일)을 받는다.
+  useEffect(() => {
+    if (!mainOk || !queryAfterKey || !queryDate) return;
+    const [, endDate, lookback] = queryAfterKey.split("|");
+    if (!wanted(queryAfterKey) || followingCandles(okBlocks(entries.current), queryDate, Number(lookback))) return;
+    return begin([priceRequest(endDate, Number(lookback))]);
+  }, [mainOk, queryAfterKey, queryDate, retryToken]);
 
   const mode = snapshotMode({ dev, hasSnapshot: !!snapshot, analysisSource, main: mainEntry });
   const status = priceStatus(mainEntry, mode, !!displayDate);
@@ -146,6 +178,31 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   // 외부 시세(API)만 대조한다. 개발용 저장본은 AI 데이터에서 만든 것이라 대조 대상이 아니다.
   const checks = mode ? [] : checkWindows(result, (d) => findWindow(blocks, d, 20));
   const mismatched = new Set(checks.filter((c) => !c.ok).map((c) => c.date));
+  const afterChecks = mode ? [] : checkAfters(result, (d0, n) => followingCandles(blocks, d0, n));
+  const afterMismatched = new Set(afterChecks.filter((c) => !c.ok).map((c) => c.date));
+  // AI 자체 대조: 끝까지 관측된 이후 흐름의 마지막 값·최대낙폭이 같은 응답의 20거래일 결과와 맞아야 그린다.
+  const afterTargets = result
+    ? [{ date: result.query.date, after: result.query.after, outcome: result.actual }, ...result.cases.map((c) => ({ date: c.date, after: c.after, outcome: c }))]
+    : [];
+  const aiAfterIssues = afterTargets.filter((t) => t.after && !afterMatchesOutcome(t.after, t.outcome)).map((t) => t.date);
+
+  /** 기준일(질의일·사례일) D0의 이후 구간. AI가 이후 흐름을 주지 않으면(이전 AI) null → 차트는 이후 구간을 그리지 않는다. */
+  function afterFor(date: string | undefined): AfterView | null {
+    const target = date ? afterTargets.find((t) => t.date === date) : undefined;
+    if (!target?.after) return null;
+    const path = target.after;
+    if (aiAfterIssues.includes(target.date)) return { path, returns: null, candles: null, issue: "ai" };
+    if (!path.observed) return { path, returns: path.returns, candles: null, issue: null };
+    let candles: Candle[] | null = null;
+    if (mode) {
+      // 개발용 저장본은 AI 데이터에서 만든 값이라 거래일만 맞춰 본다.
+      const found = snapshot ? followingCandles([snapshot.prices], target.date, path.observed) : null;
+      candles = found && afterDifference(found.base, found.next, path).reason !== "dates" ? found.next : null;
+    } else if (!afterMismatched.has(target.date)) {
+      candles = followingCandles(blocks, target.date, path.observed)?.next ?? null;
+    }
+    return { path, returns: path.returns, candles, issue: afterMismatched.has(target.date) ? "prices" : null };
+  }
 
   /** endDate로 끝나는 연속 일봉 count개. 없거나 분석 데이터와 맞지 않으면 null(차트는 상대 흐름으로 대체). */
   function windowAt(endDate: string, count = 20): Candle[] | null {
@@ -159,19 +216,36 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   const mismatchNote = mismatched.size
     ? `시세 제공자 데이터의 20거래일 수익률이 분석 데이터와 달라(최대 차이 ${diffText(worst)}) ${[...mismatched].join(", ")} 구간은 가격·거래량 대신 분석 데이터의 누적 수익률로 표시해요.`
     : null;
+  const afterWorst = afterChecks.reduce((m, c) => Math.max(m, c.maxDiff ?? 0), 0);
+  const afterNote = afterMismatched.size
+    ? `시세 제공자 데이터의 이후 구간이 분석 데이터와 달라(${
+        afterChecks.some((c) => c.reason === "dates") ? "거래일 불일치" : `최대 차이 ${diffText(afterWorst)}`
+      }) ${[...afterMismatched].join(", ")} 이후 구간은 가격·거래량 대신 분석 데이터의 누적 수익률로 표시해요.`
+    : null;
+  const aiAfterNote = aiAfterIssues.length
+    ? `분석 데이터의 이후 흐름이 이후 20거래일 결과와 맞지 않아 ${aiAfterIssues.join(", ")} 이후 흐름은 그리지 않고 수익률·최대낙폭 숫자만 표시해요.`
+    : null;
   const labels = {
     ...base,
-    notice: [base.notice, mismatchNote].filter(Boolean).join(" ") || null,
+    notice: [base.notice, mismatchNote, afterNote, aiAfterNote].filter(Boolean).join(" ") || null,
   };
   const consistency = {
     /** checked: 대조한 구간 수, mismatched: 맞지 않아 일봉을 쓰지 않는 기준일, maxDiff: 대조한 구간의 최대 차이. */
     checked: checks.length,
     mismatched: [...mismatched],
     maxDiff: checks.length ? worst : null,
+    /** 이후 구간 대조: afterChecked 구간 수, afterMismatched 불일치 기준일(거래일·수익률). */
+    afterChecked: afterChecks.length,
+    afterMismatched: [...afterMismatched],
     summary: checks.length
       ? (mismatched.size
         ? `분석 데이터와 20거래일 수익률 대조: ${checks.length}개 구간 중 ${mismatched.size}개 불일치(최대 차이 ${diffText(worst)})`
-        : `분석 데이터와 20거래일 수익률 대조: ${checks.length}개 구간 일치(최대 차이 ${diffText(worst)})`)
+        : `분석 데이터와 20거래일 수익률 대조: ${checks.length}개 구간 일치(최대 차이 ${diffText(worst)})`) +
+        (afterChecks.length
+          ? ` · 이후 구간 대조: ${afterChecks.length}개 중 ${afterChecks.length - afterMismatched.size}개 일치${
+              afterChecks.some((c) => c.maxDiff !== null) ? `(최대 차이 ${diffText(afterWorst)})` : ""
+            }`
+          : "")
       : null,
   };
 
@@ -190,7 +264,7 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
     setRetryToken((n) => n + 1);
   }
 
-  return { status, labels, windowAt, emptyNoteFor, consistency, retry };
+  return { status, labels, windowAt, afterFor, emptyNoteFor, consistency, retry };
 }
 
 function okBlocks(entries: Map<string, PriceEntry>, firstKey: string | null = null): Candle[][] {
