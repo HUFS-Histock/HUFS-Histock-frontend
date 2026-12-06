@@ -45,7 +45,7 @@ function syntheticCandles(end: string, count: number) {
 }
 /** 합성 일봉 시세(실제 아님): 요청한 기준일까지 평일 일봉. 분석 응답의 상대 흐름(path)은 이 합성 시세와 맞춘다. */
 async function routeSyntheticPrices(page: Page) {
-  await alignSearchPaths(page, (end) => syntheticCandles(end, 20).map((c) => c.close));
+  await alignSearchPaths(page, (end) => syntheticCandles(end, 20).map((c) => c.close), (d) => syntheticCandles(d, 1)[0].close);
   await page.route("**/api/v1/prices?**", (route) => {
     const p = new URL(route.request().url()).searchParams;
     const end = p.get("end")!, lookback = Number(p.get("lookback") ?? 0);

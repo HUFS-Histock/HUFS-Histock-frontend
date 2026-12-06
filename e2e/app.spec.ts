@@ -5,7 +5,7 @@ import type { Snapshot } from "../src/lib/api";
 // 시세 API 고정 픽스처: 아래 기존 테스트의 기대값은 snapshot.json에서 계산하므로 시세 응답도 같은 저장본으로 만든다.
 // 실행 중인 백엔드의 시세 설정(미설정·실데이터)과 관계없이 결정적으로 동작하게 하기 위한 것이며, 테스트 본문과 단언은 그대로다.
 // 저장본에 없는 현재 기준일 구간은 실제 API처럼 404 PRICE_DATA_NOT_FOUND(시세가 없으면 다른 날짜 일봉을 쓰지 않는지 확인용).
-// 저장본에 없는 과거 사례 구간(lookback=20, 다른 분석 방식의 사례 등)은 테스트 전용 합성 일봉으로 채운다(기존 테스트는 그 가격을 단언하지 않음).
+// 저장본에 없는 과거 사례 구간(lookback=20 또는 이후 구간까지 20+n, 다른 분석 방식의 사례 등)은 테스트 전용 합성 일봉으로 채운다(기존 테스트는 그 가격을 단언하지 않음).
 // 시세 API 자체의 동작은 e2e/prices.spec.ts에서 검증한다.
 test.beforeEach(async ({ page, request }) => {
   const snapshot: Snapshot = await (await request.get("/snapshot.json")).json();
@@ -13,7 +13,8 @@ test.beforeEach(async ({ page, request }) => {
     const params = new URL(route.request().url()).searchParams;
     const end = params.get("end")!, lookback = Number(params.get("lookback") ?? 0);
     const index = snapshot.prices.findIndex((p) => p.date === end);
-    if (index < 0 && lookback === 20) {
+    // 사례 구간 요청(lookback 20, 이후 구간까지면 20 + n)과 과거 기준일의 이후 구간 요청(lookback n)은 저장본에 없으면 합성 일봉.
+    if (index < 0 && lookback !== 239) {
       const candles: Snapshot["prices"] = [];
       for (let t = Date.parse(end); candles.length < lookback + 1; t -= 86400000) {
         const day = new Date(t).getUTCDay();
@@ -49,6 +50,15 @@ async function openAnalysis(page: Page) {
     .first()
     .click();
   await page.getByRole("button", { name: "차트에 AI 분석 추가" }).click();
+}
+// 기준일 이후 20거래일 표시(Phase 13-C)는 e2e/after-window.spec.ts에서 검증한다. 이 함수를 부른 뒤의 단언은
+// 기존 20거래일 화면(이후 구간 표시 끔) 기준이다. 이후 흐름(path_after)이 없는 이전 AI 응답이면 토글이 없어 아무것도 하지 않는다.
+async function hideAfterWindow(page: Page) {
+  await expect(page.locator(".case-strip button").first()).toBeVisible();
+  const toggle = page.getByTestId("after-toggle");
+  if (!(await toggle.count())) return;
+  if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
 }
 async function hoverPlot(page: Page, svg: Locator, horizontal: number, vertical: number) {
   const point = await svg.evaluate((node, position) => {
@@ -114,7 +124,9 @@ test('crosshair labels replace the dot, track cursor height and stay inside sing
   await hoverPlot(page, page.getByRole('img', { name: '현재 선 차트', exact: true }), 1, .5);
   await expect(page.getByTestId('crosshair-date')).toHaveText(snapshot.dataDate);
   await expect(readout).toHaveAttribute('data-date', snapshot.dataDate);
-  await expect(page.getByTestId('quote-change')).toHaveClass(/down/);
+  // 저장본 마지막 두 거래일의 등락 방향(저장본을 다시 만들면 바뀔 수 있어 데이터에서 계산한다).
+  const [lastClose, previousClose] = [snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close];
+  await expect(page.getByTestId('quote-change')).toHaveClass(lastClose < previousClose ? /down/ : lastClose > previousClose ? /up/ : /^quote-change $/);
   await expect(page.getByTestId('quote-change')).toHaveText(formatChange(snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close));
   await page.screenshot({ path: 'test-results/crosshair.png', fullPage: true });
   await page.getByRole('link', { name: 'HISTOCK', exact: true }).hover();
@@ -122,6 +134,7 @@ test('crosshair labels replace the dot, track cursor height and stay inside sing
   await expect(page.getByTestId('crosshair-price')).toHaveCount(0);
   await expect(readout).toHaveAttribute('data-date', snapshot.dataDate);
   await openAnalysis(page);
+  await hideAfterWindow(page);
   await page.locator('.case-strip button').first().click();
   const pastChart = page.getByRole('img', { name: '과거 선 차트', exact: true });
   await hoverPlot(page, pastChart, 0, .5);
@@ -228,6 +241,19 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
 test("historical live search never reuses unrelated OHLCV; holiday and observed results", async ({
   page,
 }) => {
+  // 이 기준일(2022-06-17) 구간은 시세 API에 없다고 둔다. 사례 구간 요청은 이후 20거래일까지 받으므로(최대 41개) 앞선 Top 5 요청이
+  // 그 날짜를 담을 수 있다(예: 2022-05-19 사례의 D+20 = 2022-06-17). 2022-06-17까지 21개 일봉을 담을 수 있는 요청(끝 날짜 06-17~07-31)은
+  // 저장본 내용과 관계없이 404로 고정한다. 다른 날짜 일봉을 대신 쓰지 않는지가 이 테스트의 확인 대상이다.
+  await page.route(
+    (url) => {
+      const end = url.searchParams.get("end") ?? "";
+      return url.pathname === "/api/v1/prices" && end >= "2022-06-17" && end <= "2022-07-31";
+    },
+    (route) => {
+      const end = new URL(route.request().url()).searchParams.get("end");
+      return route.fulfill({ status: 404, json: { code: "PRICE_DATA_NOT_FOUND", message: `${end}~${end} 기간에 거래일 데이터가 없습니다.` } });
+    },
+  );
   await page.goto("/service");
   await openAnalysis(page);
   await expect(
@@ -381,6 +407,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
   await page.getByRole('button', { name: '캔들', exact: true }).click();
   await openAnalysis(page);
   await expect(page.locator('.case-strip button')).toHaveCount(5);
+  await hideAfterWindow(page);
   const risks = await page.locator('.metrics').innerText();
   const requestsBefore = searches;
   await chart.getByRole('button', { name: '차트 확대', exact: true }).click();

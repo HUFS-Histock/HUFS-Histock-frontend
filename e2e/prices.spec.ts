@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { alignSearchPaths } from "./support/alignPaths";
+import { alignSearchPaths, weekdaysAfter } from "./support/alignPaths";
 
 /**
  * 시세 API(`/api/v1/prices`) 연동 E2E.
@@ -66,7 +66,7 @@ type Options = {
 /** endDate로 끝나는 합성 종가 20개(분석 응답의 path를 맞출 때 쓴다). */
 const syntheticCloses = (end: string) => syntheticCandles(end, 19).map((c) => c.close);
 async function routePrices(page: Page, options: Options = {}) {
-  if (options.align !== false) await alignSearchPaths(page, syntheticCloses);
+  if (options.align !== false) await alignSearchPaths(page, syntheticCloses, (d) => syntheticCandle(d).close);
   const calls: { end: string; lookback: number }[] = [];
   const handler = async (route: Route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -97,10 +97,19 @@ function collectErrors(page: Page, consoleToo: boolean) {
   if (consoleToo) page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   return errors;
 }
-/** 앱과 같은 규칙: 현재 기준일 블록(240개) 안에 사례 기준일까지 21개 일봉이 있으면 따로 요청하지 않는다. */
-function caseRequests(dateEnd: string, cases: { date: string }[]): string[] {
+/**
+ * 앱과 같은 규칙: 현재 기준일 블록(240개) 안에 사례 기준일까지 21개 일봉이 있으면(이후 구간도 그 블록 안) 따로 요청하지 않는다.
+ * 요청할 때는 이후 20거래일까지 한 번에: end = 합성 달력의 D+20, lookback = 40(사례 응답에 path_after가 있을 때).
+ */
+type CaseLike = { date: string; explain?: { path_after?: { observed: number } } };
+function caseRequests(dateEnd: string, cases: CaseLike[]): { date: string; end: string; lookback: number }[] {
   const main = syntheticCandles(dateEnd, 239).map((c) => c.date);
-  return cases.map((c) => c.date).filter((d) => main.indexOf(d) < 20);
+  return cases
+    .filter((c) => main.indexOf(c.date) < 20)
+    .map((c) => {
+      const n = c.explain?.path_after?.observed ?? 0;
+      return n ? { date: c.date, end: weekdaysAfter(c.date, n)[n - 1], lookback: 20 + n } : { date: c.date, end: c.date, lookback: 20 };
+    });
 }
 const noPageOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -133,13 +142,13 @@ test("price API drives the current chart: 239 lead days for MA120, provider labe
   const ma120 = await page.locator('[data-zoom-plot="price"] path[stroke="#ac6eef"]').getAttribute("d");
   expect(ma120!.match(/[ML]/g)!.length).toBe(120);
   expect(ma120!.match(/M/g)!.length).toBe(1);
-  // 요청: 현재 기준일 1회(start=end=기준일, lookback=239) + 현재 창에 없는 Top 5 사례만 lookback=20.
+  // 요청: 현재 기준일 1회(start=end=기준일, lookback=239) + 현재 창에 없는 Top 5 사례만 1회씩(입력 20거래일 + 이후 20거래일).
   await expect.poll(() => prices.calls.length).toBeGreaterThanOrEqual(1);
   const expectedCases = caseRequests(health.date_end, latest.cases);
   await expect.poll(() => prices.calls.length).toBe(1 + expectedCases.length);
   expect(prices.calls[0]).toEqual({ end: health.date_end, lookback: 239 });
-  expect(prices.calls.slice(1).map((c) => c.lookback)).toEqual(expectedCases.map(() => 20));
-  expect(prices.calls.slice(1).map((c) => c.end).sort()).toEqual([...expectedCases].sort());
+  const key = (c: { end: string; lookback: number }) => `${c.end}|${c.lookback}`;
+  expect(prices.calls.slice(1).map(key).sort()).toEqual(expectedCases.map(key).sort());
   // 기간 전환·분석 패널 열기는 시세를 다시 받지 않는다.
   for (const n of [20, 60, 120]) {
     await page.getByRole("button", { name: `${n}거래일`, exact: true }).click();
@@ -156,9 +165,9 @@ test("Top 5 windows come from the price API once per case; a failed case keeps t
   const health = await (await request.get("/api/v1/analysis/health")).json();
   const latest = await (await request.get(`/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`)).json();
   const fetched = caseRequests(health.date_end, latest.cases);
-  const failing = fetched[0];
+  const failing = fetched[0].date;
   const prices = await routePrices(page, {
-    reply: (end, lookback) => end === failing && lookback === 20
+    reply: (end, lookback) => end === fetched[0].end && lookback === fetched[0].lookback
       ? { status: 502, json: { code: "PRICE_PROVIDER_ERROR", message: "시세 제공자에서 오류가 발생했습니다." } }
       : null,
   });
