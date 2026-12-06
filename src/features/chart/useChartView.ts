@@ -11,15 +11,17 @@ export function useChartView(
   prices: PriceData,
   result: Analysis | null,
   displayDate: string | undefined,
+  /** 종목을 바꿀 때 이어받는 보기 설정(차트 종류·기간·Top 5 비교·이후 구간 표시). 선택한 사례는 종목마다 다르므로 넘기지 않는다. */
+  initial: { chartType: "candle" | "line"; period: number; compare: boolean; showAfter: boolean } | null = null,
 ) {
-  const [chartType, setChartType] = useState<"candle" | "line">("candle");
+  const [chartType, setChartType] = useState<"candle" | "line">(initial?.chartType ?? "candle");
   const [chartReset, setChartReset] = useState(0);
-  const [period, setPeriod] = useState(120),
-    [compare, setCompare] = useState(false);
+  const [period, setPeriod] = useState(initial?.period ?? 120),
+    [compare, setCompare] = useState(initial?.compare ?? false);
   const [hovered, setHovered] = useState<Case | null>(null),
     [selected, setSelected] = useState<Case | null>(null);
   // 기준일 이후 20거래일 표시(Top 5 비교 화면). 기본 켬, 사용자가 끄면 화면 안에서 유지된다.
-  const [showAfter, setShowAfter] = useState(true);
+  const [showAfter, setShowAfter] = useState(initial?.showAfter ?? true);
 
   // 새 분석 결과가 도착하면 이전 결과의 비교 선택을 버린다.
   useEffect(() => {

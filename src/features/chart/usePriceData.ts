@@ -5,7 +5,7 @@ import { windowFor } from "./chartMath";
 import {
   CASE_LOOKBACK,
   MAIN_LOOKBACK,
-  PRICE_SYMBOL,
+  SNAPSHOT_SYMBOL,
   caseRequest,
   findWindow,
   followingCandles,
@@ -34,6 +34,8 @@ export type AfterView = {
 const MAX_ENTRIES = 40;
 
 type Options = {
+  /** 시세 종목(분석 종목과 같다). 요청 키·받은 일봉 모두 이 종목으로 한정한다. */
+  symbol: string;
   displayDate: string | undefined;
   result: Analysis | null;
   snapshot: Snapshot | null;
@@ -44,6 +46,8 @@ type Options = {
  * 시세 API 조회와 상태 관리.
  * - 현재 기준일: start=end=기준일, lookback=239(120거래일 보기 + 120일 이동평균)
  * - Top 5 과거 사례: 현재 기준일 시세를 받은 뒤 사례별 lookback=20. 이미 받은 블록에 있으면 요청하지 않는다.
+ * - 종목: 분석 화면은 종목마다 새로 마운트되지만(Service), 여기서도 요청 키와 받은 일봉을 그 종목으로 한정한다.
+ *   응답의 종목이 요청과 다르면 받지 않는다(fetchPrices). 개발용 저장본은 기본 종목(SPY) 화면에서만 쓴다.
  * - 같은 요청은 한 번만 보낸다(키 = 종목|기준일|lookback). 기준일·사례가 바뀌면 진행 중인 요청을 취소하고,
  *   늦게 도착한 응답은 자기 키에만 기록되므로 새 분석과 이전 시세가 섞이지 않는다.
  * - 취소는 다음 작업 단위로 미룬다: 같은 키로 곧바로 다시 필요해지면(React StrictMode의 effect 재실행 등)
@@ -52,24 +56,26 @@ type Options = {
  * - 시세 API 일봉의 20거래일 누적 수익률이 분석 응답의 path(AI 데이터)와 허용 오차보다 다르면 그 기준일의 일봉을
  *   쓰지 않는다(windowAt이 null → 차트는 분석 데이터의 누적 수익률). priceConsistency.ts 참고.
  */
-export function usePriceData({ displayDate, result, snapshot, analysisSource }: Options) {
+export function usePriceData({ symbol, displayDate, result, snapshot: givenSnapshot, analysisSource }: Options) {
   const entries = useRef(new Map<string, PriceEntry>());
   const inflight = useRef(new Map<string, { controller: AbortController; abortTimer?: ReturnType<typeof setTimeout> }>());
   const needed = useRef(new Set<string>());
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [retryToken, setRetryToken] = useState(0);
   const dev = import.meta.env.DEV;
+  // 저장본은 SPY AI 데이터로 만든 것이라 다른 종목 화면에서는 없는 것으로 본다(SPY 가격이 다른 종목 차트에 섞이지 않게).
+  const snapshot = symbol === SNAPSHOT_SYMBOL ? givenSnapshot : null;
 
-  const main = displayDate ? priceRequest(displayDate, MAIN_LOOKBACK) : null;
+  const main = displayDate ? priceRequest(displayDate, MAIN_LOOKBACK, symbol) : null;
   const mainKey = main?.key ?? null;
   const explicitSnapshot = dev && !!snapshot && analysisSource === "snapshot";
   // 사례 요청: 이후 흐름이 있으면 이후 구간까지 한 번에(end = D+20, lookback = 40). caseRequest 참고.
-  const casePlan = (result?.cases ?? []).map((c) => ({ date: c.date, after: c.after, request: caseRequest(c) }));
+  const casePlan = (result?.cases ?? []).map((c) => ({ date: c.date, after: c.after, request: caseRequest(c, symbol) }));
   const caseKey = casePlan.map((c) => c.request.key).join(",");
   const plan = useRef(casePlan);
   plan.current = casePlan;
   // 과거 기준일의 관측된 이후 구간(최신 기준일은 관측 전이라 요청하지 않음).
-  const queryAfter = result ? queryAfterRequest(result.query.after) : null;
+  const queryAfter = result ? queryAfterRequest(result.query.after, symbol) : null;
   const queryAfterKey = queryAfter?.key ?? null;
   const queryDate = result?.query.date ?? null;
   needed.current = new Set([mainKey ?? "", ...casePlan.map((c) => c.request.key), queryAfterKey ?? ""]);
@@ -84,7 +90,7 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   async function load(request: PriceRequest, signal: AbortSignal) {
     try {
       const series = await fetchPrices(
-        { symbol: PRICE_SYMBOL, endDate: request.endDate, lookback: request.lookback },
+        { symbol, endDate: request.endDate, lookback: request.lookback },
         signal,
       );
       if (signal.aborted) return;
@@ -145,7 +151,7 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   useEffect(() => {
     if (!mainKey || explicitSnapshot || !wanted(mainKey)) return;
     const [, endDate, lookback] = mainKey.split("|");
-    return begin([priceRequest(endDate, Number(lookback))]);
+    return begin([priceRequest(endDate, Number(lookback), symbol)]);
   }, [mainKey, explicitSnapshot, retryToken]);
 
   const mainEntry = mainKey ? entries.current.get(mainKey) : undefined;
@@ -155,7 +161,7 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   // 이미 받은 블록(현재 기준일 240개 등)에 입력 구간과 이후 구간이 모두 있으면 요청하지 않는다.
   useEffect(() => {
     if (!mainOk || !caseKey) return;
-    const blocks = okBlocks(entries.current);
+    const blocks = okBlocks(entries.current, symbol);
     const requests = plan.current
       .filter(({ date, after, request }) =>
         wanted(request.key) &&
@@ -168,13 +174,13 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   useEffect(() => {
     if (!mainOk || !queryAfterKey || !queryDate) return;
     const [, endDate, lookback] = queryAfterKey.split("|");
-    if (!wanted(queryAfterKey) || followingCandles(okBlocks(entries.current), queryDate, Number(lookback))) return;
-    return begin([priceRequest(endDate, Number(lookback))]);
+    if (!wanted(queryAfterKey) || followingCandles(okBlocks(entries.current, symbol), queryDate, Number(lookback))) return;
+    return begin([priceRequest(endDate, Number(lookback), symbol)]);
   }, [mainOk, queryAfterKey, queryDate, retryToken]);
 
   const mode = snapshotMode({ dev, hasSnapshot: !!snapshot, analysisSource, main: mainEntry });
   const status = priceStatus(mainEntry, mode, !!displayDate);
-  const blocks = mode ? [] : okBlocks(entries.current, mainKey);
+  const blocks = mode ? [] : okBlocks(entries.current, symbol, mainKey);
   // 외부 시세(API)만 대조한다. 개발용 저장본은 AI 데이터에서 만든 것이라 대조 대상이 아니다.
   const checks = mode ? [] : checkWindows(result, (d) => findWindow(blocks, d, 20));
   const mismatched = new Set(checks.filter((c) => !c.ok).map((c) => c.date));
@@ -267,12 +273,15 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   return { status, labels, windowAt, afterFor, emptyNoteFor, consistency, retry };
 }
 
-function okBlocks(entries: Map<string, PriceEntry>, firstKey: string | null = null): Candle[][] {
+/** 이 종목의 받은 일봉 블록(현재 기준일 블록을 먼저). 다른 종목의 블록은 넣지 않는다. */
+function okBlocks(entries: Map<string, PriceEntry>, symbol: string, firstKey: string | null = null): Candle[][] {
   const blocks: Candle[][] = [];
+  const mine = (entry: PriceEntry | undefined): entry is Extract<PriceEntry, { state: "ok" }> =>
+    entry?.state === "ok" && entry.series.symbol === symbol;
   const first = firstKey ? entries.get(firstKey) : undefined;
-  if (first?.state === "ok") blocks.push(first.series.candles);
+  if (mine(first)) blocks.push(first.series.candles);
   for (const [key, entry] of entries) {
-    if (key !== firstKey && entry.state === "ok") blocks.push(entry.series.candles);
+    if (key !== firstKey && mine(entry)) blocks.push(entry.series.candles);
   }
   return blocks;
 }

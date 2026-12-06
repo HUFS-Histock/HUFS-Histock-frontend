@@ -1,3 +1,5 @@
+import { DEFAULT_TICKER, TICKER_PATTERN } from "./tickers.ts";
+import type { TickerInfo, TickerList, VolIndexRef } from "./tickers.ts";
 export type Outcome = {
   fwd_return_20d: number | null;
   fwd_vol_20d: number | null;
@@ -15,7 +17,7 @@ export type Feature = {
   text: string | null;
 };
 /**
- * 기준일(D0) 다음 거래일부터의 실제 SPY 흐름(AI `path_after`, 설명·시각화 전용).
+ * 기준일(D0) 다음 거래일부터의 실제 종목 흐름(AI `path_after`, 설명·시각화 전용). 필드 이름(spy_cum_return)은 계약 호환용이며 선택 종목의 값이다.
  * - returns[k] = D+(k+1) 종가 ÷ D0 종가 − 1. D0는 넣지 않는다(직전 20일 path의 마지막 날과 겹치지 않음).
  * - dates: 실제 거래일(휴장일 제외). observed = dates.length ≤ horizon. observed < horizon이면 나머지는 아직 관측 전(미확정).
  * - 사례는 질의일까지 끝난 구간만 받는다(질의일보다 늦은 날이 있으면 형식 오류로 보고 null).
@@ -41,7 +43,7 @@ export type Case = Outcome & {
   different: string[];
 };
 export type InputStatus = "ok" | "delayed" | "stale" | "missing";
-/** 지표 하나의 실제 관측일. lag·allowed는 SPY 거래일 수(미국 휴장일 제외)로 센 지연과 허용 지연이다. */
+/** 지표 하나의 실제 관측일. lag·allowed는 분석 종목의 거래일 수(미국 휴장일 제외)로 센 지연과 허용 지연이다. */
 export type InputObservation = {
   key: string;
   label: string;
@@ -60,7 +62,7 @@ export type InputsAsOf = {
   series: InputObservation[];
   /** 쓰인 CPI의 기준월(YYYY-MM)과 발표일. */
   cpi: { ref_month: string | null; release: string | null };
-  /** 설명 기능 8개 지표 키 → 관측일. SPY 가격 기반 지표는 질의일, 물가는 발표일. */
+  /** 설명 기능 8개 지표 키 → 관측일. 종목 가격 기반 지표는 질의일, 물가는 발표일. */
   features: Record<string, string | null>;
 };
 export type DataQualityStatus = "ok" | "delayed" | "held" | "degraded" | "unknown";
@@ -89,7 +91,14 @@ export type DataQuality = {
     days_since_release: number | null;
   } | null;
 };
+/**
+ * HAR-X 위험 추정이 쓴 변동성지수(Phase 15): SPY = VIX, QQQ = VXN. CNN 입력 공포지수(query.vix, 미국 VIX)와 다를 수 있다.
+ * 이전 AI는 보내지 않는다(null).
+ */
+export type VolIndex = { key: string; label: string; value: number | null; obs_date: string | null };
 export type Analysis = {
+  /** 분석 종목. 이전 AI는 보내지 않는다(null = 기본 종목 SPY 응답). 파서는 항상 채운다(선택 필드는 테스트용 객체 호환). */
+  ticker?: string | null;
   query: {
     date: string;
     requested: string;
@@ -124,11 +133,14 @@ export type Analysis = {
       p90: number | null;
     };
     fwd_max_drawdown_20d_median: number | null;
+    harx_vol_index?: VolIndex | null;
   };
   actual: Outcome | null;
   disclaimer: string;
 };
 export type Health = {
+  /** 이 상태의 종목. 이전 백엔드는 보내지 않는다(null = SPY). 파서는 항상 채운다. */
+  ticker?: string | null;
   status: string;
   date_start: string;
   date_end: string;
@@ -326,6 +338,23 @@ function optionalChoice<T extends string>(value: unknown, choices: readonly T[])
 function optionalInt(value: unknown, min = 0, max = 100000): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
 }
+/** 응답의 종목 필드(선택). 형식이 틀리면 응답 전체가 잘못된 것으로 본다(다른 종목 결과가 섞이지 않게). */
+function optionalTicker(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const s = string(value);
+  if (!TICKER_PATTERN.test(s)) throw invalid();
+  return s;
+}
+/** risk.harx_vol_index(선택, 설명용): 형식이 틀리거나 관측일이 질의일보다 늦으면 null. */
+function volIndex(value: unknown, queryDate: string): VolIndex | null {
+  const v = record(value);
+  const key = optionalText(v?.key),
+    label = optionalText(v?.label);
+  if (!v || !key || !label || label.length > 16) return null;
+  const obs = optionalDate(v.obs_date);
+  if (obs !== null && obs > queryDate) return null;
+  return { key, label, value: optionalNumber(v.value, 0), obs_date: obs };
+}
 function optionalTimestamp(value: unknown): string | null {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$/.test(value) ? value : null;
 }
@@ -465,6 +494,7 @@ export function parseAnalysis(value: unknown): Analysis {
   if (p10 !== null && p50 !== null && p90 !== null && (p10 > p50 || p50 > p90))
     throw invalid();
   return {
+    ticker: optionalTicker(v.ticker),
     query: {
       date: queryDate,
       requested: date(q.requested),
@@ -490,6 +520,7 @@ export function parseAnalysis(value: unknown): Analysis {
       crash_prob_model: optionalText(r.crash_prob_model),
       fwd_return_20d_quantiles: { p10, p50, p90 },
       fwd_max_drawdown_20d_median: nullable(r.fwd_max_drawdown_20d_median),
+      harx_vol_index: volIndex(r.harx_vol_index, queryDate),
     },
     actual: v.actual === null ? null : outcome(v.actual),
     disclaimer: string(v.disclaimer),
@@ -498,6 +529,7 @@ export function parseAnalysis(value: unknown): Analysis {
 export function parseHealth(value: unknown): Health {
   const v = object(value);
   const result = {
+    ticker: optionalTicker(v.ticker),
     status: string(v.status),
     date_start: date(v.date_start),
     date_end: date(v.date_end),
@@ -648,10 +680,15 @@ export async function request<T>(
   }
   return parse(body);
 }
-export function search(
+/**
+ * 분석 검색. ticker가 기본 종목(SPY)이면 이전과 같은 주소로 보낸다(백엔드 기본값 = SPY).
+ * 응답의 종목이 요청과 다르면 받지 않는다(다른 종목 결과를 화면에 섞지 않음).
+ */
+export async function search(
   dateValue: string,
   method: string,
   signal?: AbortSignal,
+  ticker: string = DEFAULT_TICKER,
 ): Promise<Analysis> {
   const params = new URLSearchParams({
     date: date(dateValue),
@@ -659,7 +696,71 @@ export function search(
     cases: "5",
     explain: "true",
   });
-  return request(`/api/v1/analysis/search?${params}`, parseAnalysis, signal);
+  if (ticker !== DEFAULT_TICKER) params.set("ticker", ticker);
+  const result = await request(`/api/v1/analysis/search?${params}`, parseAnalysis, signal);
+  if ((result.ticker ?? DEFAULT_TICKER) !== ticker) throw invalid();
+  return result;
+}
+/** 종목별 AI 상태 주소(기본 종목은 이전과 같은 주소). */
+export function healthUrl(ticker: string = DEFAULT_TICKER): string {
+  return ticker === DEFAULT_TICKER
+    ? "/api/v1/analysis/health"
+    : `/api/v1/analysis/health?${new URLSearchParams({ ticker })}`;
+}
+/** 종목 상태 응답이 요청한 종목의 것인지 확인한다(이전 백엔드는 ticker를 보내지 않음 = SPY). */
+export function parseHealthFor(ticker: string): (value: unknown) => Health {
+  return (value) => {
+    const health = parseHealth(value);
+    if ((health.ticker ?? DEFAULT_TICKER) !== ticker) throw invalid();
+    return health;
+  };
+}
+const TICKER_STATUSES = ["ready", "loading", "unavailable"] as const;
+function volRef(value: unknown): VolIndexRef | null {
+  const v = record(value);
+  const key = optionalText(v?.key),
+    label = optionalText(v?.label);
+  return key && label && label.length <= 16 ? { key, label } : null;
+}
+/**
+ * 지원 종목 목록(/api/v1/analysis/tickers). 형식이 틀린 줄은 버리고(지원한다고 보여 주지 않음), 기본 종목이 목록에 없으면 응답 전체를 거절한다.
+ * 상태를 모르는 줄은 unavailable로 본다(분석 가능한 것처럼 보이지 않게).
+ */
+export function parseTickers(value: unknown): TickerList {
+  const v = object(value);
+  const defaultTicker = string(v.default);
+  if (!Array.isArray(v.tickers)) throw invalid();
+  const seen = new Set<string>();
+  const tickers = v.tickers.flatMap((item): TickerInfo[] => {
+    const t = record(item);
+    const symbol = typeof t?.ticker === "string" && TICKER_PATTERN.test(t.ticker) ? t.ticker : null;
+    const name = optionalText(t?.name);
+    if (!t || !symbol || !name || seen.has(symbol)) return [];
+    seen.add(symbol);
+    const start = optionalDate(t.date_start),
+      end = optionalDate(t.date_end);
+    const range = start && end && start <= end;
+    return [
+      {
+        ticker: symbol,
+        name,
+        name_ko: optionalText(t.name_ko),
+        exchange: optionalText(t.exchange),
+        currency: optionalText(t.currency),
+        aliases: textList(t.aliases).filter((a) => a.trim() && a.length <= 40).slice(0, 20),
+        cnn_vol_index: volRef(t.cnn_vol_index),
+        harx_vol_index: volRef(t.harx_vol_index),
+        status: optionalChoice(t.status, TICKER_STATUSES) ?? "unavailable",
+        date_start: range ? start : null,
+        date_end: range ? end : null,
+        data_quality: optionalText(t.data_quality),
+        methods: textList(t.methods),
+        default_method: optionalText(t.default_method),
+      },
+    ];
+  });
+  if (!seen.has(defaultTicker)) throw invalid();
+  return { default: defaultTicker, tickers };
 }
 /** 시세 요청은 분석보다 짧게 기다린다(백엔드의 제공자 읽기 제한 20초 + 여유). */
 export const PRICE_TIMEOUT_MS = 30000;

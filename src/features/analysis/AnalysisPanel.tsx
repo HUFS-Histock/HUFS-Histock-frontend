@@ -24,7 +24,7 @@ export function AnalysisPanel({
 }: Props) {
   return (
     <>
-      <MarketState query={result.query} />
+      <MarketState query={result.query} harx={result.risk.harx_vol_index ?? null} />
       <IndicatorMetrics risk={result.risk} enabled={enabled} />
       <p className="footnote">
         급락 확률은 보정에 한계가 있으며, 수익률 범위는 미래의 신뢰구간이나 보장

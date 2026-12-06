@@ -17,18 +17,43 @@ import type { useChartView } from "../chart/useChartView";
 import type { PriceData } from "../chart/usePriceData";
 import { useSecondsLeft } from "../../lib/useSecondsLeft";
 import { priceDateText } from "../chart/priceData";
+import type { Instrument } from "../../lib/tickers";
+
+/** 종목을 바꿔도 이어지는 화면 보기 설정(탭, AI 보조지표 표시, 차트 종류·기간·Top 5 비교·이후 구간 표시). */
+export type ViewPrefs = {
+  tab: string;
+  showAI: boolean;
+  chartType: "candle" | "line";
+  period: number;
+  compare: boolean;
+  showAfter: boolean;
+};
 
 type Props = {
   analysis: ReturnType<typeof useAnalysis>;
   chart: ReturnType<typeof useChartView>;
   prices: PriceData;
+  instrument: Instrument;
+  /** 종목 주소 안내(지원하지 않는 ticker를 기본 종목으로 바꾼 이유 등). */
+  notice?: string | null;
+  initialView?: ViewPrefs | null;
+  onViewChange?: (view: ViewPrefs) => void;
 };
 
 /** 메인 워크스페이스: 탭 전환과 차트·AI 분석 패널을 구성한다. */
-export function WorkspacePanel({ analysis, chart, prices }: Props) {
-  const [tab, setTab] = useState("chart");
-  const [showAI, setShowAI] = useState(false),
+export function WorkspacePanel({ analysis, chart, prices, instrument, notice = null, initialView = null, onViewChange }: Props) {
+  const [tab, setTab] = useState(initialView?.tab ?? "chart");
+  const [showAI, setShowAI] = useState(initialView?.showAI ?? false),
     [picker, setPicker] = useState(false);
+  // 종목 전환 때 이어받을 보기 설정을 렌더 중에 알린다(부모의 ref만 바꾼다).
+  onViewChange?.({
+    tab,
+    showAI,
+    chartType: chart.chartType,
+    period: chart.period,
+    compare: chart.compare,
+    showAfter: chart.showAfter,
+  });
   const content = useRef<HTMLElement>(null);
   const caseStrip = useRef<HTMLDivElement>(null);
 
@@ -99,8 +124,18 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
           onSelectTab={setTab}
           onBackToSingle={chart.clearSelection}
         />
+        {notice && (
+          <p className="notice ticker-notice" data-testid="ticker-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {analysis.dateNotice && (
+          <p className="notice ticker-notice" data-testid="ticker-date-notice" role="status">
+            {analysis.dateNotice}
+          </p>
+        )}
         {tab === "info" && !chart.selected ? (
-          <InfoPage />
+          <InfoPage instrument={instrument} health={analysis.health} />
         ) : (
           <div className="panel-body">
             <ChartToolbar
@@ -268,6 +303,7 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
               />
             )}
             <PanelFooter
+              instrument={instrument}
               displayDate={chart.displayDate}
               priceText={prices.labels.footer}
               source={analysis.source}
