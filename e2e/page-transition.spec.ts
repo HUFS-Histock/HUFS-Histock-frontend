@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { test, expect } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -209,7 +209,7 @@ test("a guide step linked from home is scrolled into view before the new page sl
   const rec = await transition(page, 1);
   expectBodySlide(rec);
   expect(rec.scroll, "앵커 위치로 옮긴 뒤 새 본문을 찍는다").toBeGreaterThan(0);
-  await expect(page.locator("section#indicators").getByText("STEP 04", { exact: true })).toBeInViewport();
+  await expect(page.locator("section#indicators").getByText("STEP 09", { exact: true })).toBeInViewport(); // Phase 15: 가이드 10단계(위험 지표 = 9단계)
 });
 
 test("phone width: the body slides without horizontal overflow or header movement", async ({ page }) => {

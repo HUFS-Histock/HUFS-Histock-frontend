@@ -1,6 +1,7 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 import type { Page, Route } from "@playwright/test";
 import { alignSearchPaths, weekdaysAfter } from "./support/alignPaths";
+import { saveShot } from "./support/artifacts";
 
 /**
  * 시세 API(`/api/v1/prices`) 연동 E2E.
@@ -404,14 +405,14 @@ test("responsive 1600/1280/768/390 with external prices: labels stay readable an
     expect(badge!.x + badge!.width).toBeLessThanOrEqual(width);
     await expect(page.getByTestId("footer-sources")).toBeVisible();
     expect(await noPageOverflow(page), `chart ${width}px`).toBe(true);
-    await page.screenshot({ path: `test-results/p4-chart-${width}.png`, fullPage: true });
+    await saveShot(page, { path: `test-results/p4-chart-${width}.png`, fullPage: true });
     await openAnalysis(page);
     await expect(page.locator(".case-strip button").first()).toBeVisible();
     await page.locator(".case-strip button").first().click();
     await expect(page.getByTestId("chart")).toHaveCount(2);
     await expect(page.locator(".split section").nth(0).getByTestId("volume-bar")).toHaveCount(20);
     expect(await noPageOverflow(page), `split ${width}px`).toBe(true);
-    await page.screenshot({ path: `test-results/p4-split-${width}.png`, fullPage: true });
+    await saveShot(page, { path: `test-results/p4-split-${width}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
 });

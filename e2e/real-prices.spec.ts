@@ -5,7 +5,7 @@ import type { Locator, Page } from "@playwright/test";
  * Phase 13: 실제 시세 제공자(로컬 내부 검증용) E2E. route로 흉내 내는 값이 없다.
  * HISTOCK_REAL_PRICES=1이고 백엔드에 실제 제공자(PRICE_PROVIDER=tiingo 등)가 켜져 있을 때만 실행한다.
  * 실제 시세 값은 단언·로그·파일에 남기지 않는다(Tiingo 무료 플랜은 영구 저장 금지). 개수·날짜·상태·대조 결과만 확인한다.
- * 실행 설정은 trace·실패 스크린샷을 끄고 돌린다(Phase 13 검증 스크립트 참고).
+ * 화면 파일을 남기지 않는다: 이 spec은 캡처하지 않고, HISTOCK_REAL_PRICES가 있으면 실패 캡처·trace·영상도 꺼진다(playwright.config.ts).
  * Phase 13-C: AI 응답에 이후 흐름(path_after)이 있으면 기준일 이후 20거래일 실제 일봉과 그 대조 결과도 확인한다.
  */
 test.skip(!process.env.HISTOCK_REAL_PRICES, "실제 시세 제공자 검증 전용(HISTOCK_REAL_PRICES=1)");
@@ -31,7 +31,6 @@ test.afterEach(() => {
 });
 
 const MA_COLORS = ["#61c943", "#ff5965", "#ff9b43", "#ac6eef"]; // 5·20·60·120일
-const SHOTS = process.env.HISTOCK_REAL_SHOTS; // 사용자 본인 확인용 임시 폴더(공유·커밋 금지)
 
 async function hoverPlot(page: Page, svg: Locator, horizontal: number, vertical: number) {
   const point = await svg.evaluate((node, position) => {
@@ -45,9 +44,6 @@ async function hoverPlot(page: Page, svg: Locator, horizontal: number, vertical:
 async function openAnalysis(page: Page) {
   await page.getByRole("button", { name: /보조지표/ }).first().click();
   await page.getByRole("button", { name: "차트에 AI 분석 추가" }).click();
-}
-async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 }
 
 test("real provider: candles, volume, four moving averages, periods, zoom, pan and crosshair agree with the AI data", async ({ page, request }) => {
@@ -84,7 +80,6 @@ test("real provider: candles, volume, four moving averages, periods, zoom, pan a
     await expect(chart.locator(`[data-zoom-plot="price"] path[stroke="${color}"]`)).toHaveCount(1);
   const ma120 = await chart.locator('[data-zoom-plot="price"] path[stroke="#ac6eef"]').getAttribute("d");
   expect(ma120!.match(/[ML]/g)!.length).toBe(120);
-  await shot(page, "real-chart-120");
   for (const n of [20, 60, 120]) {
     await page.getByRole("button", { name: `${n}거래일`, exact: true }).click();
     await expect(chart.getByTestId("candle")).toHaveCount(n);
@@ -105,7 +100,6 @@ test("real provider: candles, volume, four moving averages, periods, zoom, pan a
   await hoverPlot(page, plot, 0.5, 0.4);
   await expect(chart.getByTestId("crosshair-date")).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
   await expect(chart.getByTestId("crosshair-price")).toHaveCount(1);
-  await shot(page, "real-chart-zoom-crosshair");
   expect(errors).toEqual([]);
 });
 
@@ -139,8 +133,6 @@ test("real provider: Top 5 hover overlays and click split comparisons use real w
       await expect(current.getByTestId("after-unobserved")).toContainText("관측 전");
     }
     await expect(page.getByTestId("selected-scores")).toBeVisible();
-    if (i === 0) await shot(page, "real-split-top1");
-    if (i === 0 && after) await shot(page, "real-after-flows");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("chart")).toHaveCount(1);
   }
@@ -161,7 +153,6 @@ test("real provider: a historical date gets its own real window and observed aft
     await expect(page.getByTestId("after-candle")).toHaveCount(20);
     await expect(page.getByTestId("after-zone")).toHaveAttribute("data-observed", "20");
     await expect(page.getByTestId("price-source")).toHaveAttribute("title", /이후 구간 대조: 6개 중 6개 일치/);
-    await shot(page, "real-past-2020-03-16");
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/service");
@@ -172,7 +163,6 @@ test("real provider: a historical date gets its own real window and observed aft
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await shot(page, "real-mobile-390");
 });
 
 test("real provider: a date a few trading days before the data end shows only the observed after days", async ({ page, request }) => {
@@ -190,5 +180,48 @@ test("real provider: a date a few trading days before the data end shows only th
   await expect(page.getByTestId("after-candle")).toHaveCount(n);
   await expect(page.getByTestId("after-unobserved")).toContainText("미확정");
   await expect(page.getByTestId("price-source")).toHaveAttribute("data-consistency", "ok");
-  await shot(page, "real-partial-after");
+});
+
+// Phase 15: QQQ도 같은 실제 시세 경로를 쓴다. QQQ 화면은 QQQ 시세만 요청하고, 현재·사례·이후 구간이 QQQ 분석 데이터와 맞아야 한다.
+test("real provider (QQQ): the QQQ page requests only QQQ prices; current, Top 5 and after windows match the QQQ analysis", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const list = await (await request.get("/api/v1/analysis/tickers")).json();
+  test.skip(!list.tickers.some((t: { ticker: string; status: string }) => t.ticker === "QQQ" && t.status === "ready"), "QQQ가 준비된 다중 종목 서버에서만");
+  const symbols = new Set<string>();
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.pathname.endsWith("/api/v1/prices")) symbols.add(url.searchParams.get("symbol") ?? "");
+  });
+  const health = await (await request.get("/api/v1/analysis/health?ticker=QQQ")).json();
+  await page.goto("/service?ticker=QQQ");
+  const source = page.getByTestId("price-source");
+  await expect(source).toHaveAttribute("data-status", "api");
+  await expect(source).toHaveAttribute("data-consistency", "ok");
+  await expect(page.locator(".ohlc time")).toHaveText(health.date_end);
+  await expect(page.locator(".sidebar")).toContainText(`${health.date_end} 외부 시세 종가 기준`);
+  await expect(page.locator(".sidebar")).not.toContainText("SPDR");
+  const chart = page.getByTestId("chart").first();
+  await expect(chart.getByTestId("candle")).toHaveCount(120);
+  await openAnalysis(page);
+  await expect(page.locator(".case-strip button")).toHaveCount(5);
+  await expect(source).toHaveAttribute("title", /20거래일 수익률 대조: 6개 구간 일치/);
+  const after = (await page.getByTestId("after-toggle").count()) > 0;
+  if (after) await expect(source).toHaveAttribute("title", /이후 구간 대조: 5개 중 5개 일치/);
+  await page.locator(".case-strip button").first().press("Enter");
+  const past = page.locator(".split section").nth(0);
+  await expect(past.getByTestId("candle")).toHaveCount(20);
+  if (after) await expect(past.getByTestId("after-candle")).toHaveCount(20);
+  await page.keyboard.press("Escape");
+  // 과거 기준일: QQQ 실제 이후 20거래일이 QQQ 분석 결과와 맞는다.
+  await page.getByLabel("분석 기준일", { exact: true }).fill("2020-03-16");
+  await page.getByRole("button", { name: "분석하기", exact: true }).click();
+  await expect(page.locator(".ohlc time")).toHaveText("2020-03-16");
+  await expect(source).toHaveAttribute("data-consistency", "ok");
+  if (after) {
+    await expect(page.getByTestId("after-candle")).toHaveCount(20);
+    await expect(source).toHaveAttribute("title", /이후 구간 대조: 6개 중 6개 일치/);
+  }
+  expect([...symbols], "QQQ 화면은 QQQ 시세만 요청한다").toEqual(["QQQ"]);
+  expect(errors).toEqual([]);
 });

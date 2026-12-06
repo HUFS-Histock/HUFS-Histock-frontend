@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 import type { Page, Route } from "@playwright/test";
 import { alignSearchPaths, drawdown, weekdaysAfter } from "./support/alignPaths";
 import type { SearchBody } from "./support/alignPaths";

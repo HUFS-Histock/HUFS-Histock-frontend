@@ -1,6 +1,7 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Snapshot } from "../src/lib/api";
+import { saveShot } from "./support/artifacts";
 
 // 시세 API 고정 픽스처: 아래 기존 테스트의 기대값은 snapshot.json에서 계산하므로 시세 응답도 같은 저장본으로 만든다.
 // 실행 중인 백엔드의 시세 설정(미설정·실데이터)과 관계없이 결정적으로 동작하게 하기 위한 것이며, 테스트 본문과 단언은 그대로다.
@@ -107,11 +108,18 @@ async function cutDateTicks(scope: Locator) {
 test('crosshair labels replace the dot, track cursor height and stay inside single/split/mobile charts', async ({ page, request }) => {
   const snapshot = await currentSnapshot(request);
   const firstDate = snapshot.prices.slice(-120)[0].date;
+  const searched = page.waitForResponse((r) => r.url().includes('/api/v1/analysis/search?') && r.ok());
   await page.goto('/service');
   await expect(page.getByTestId('candle')).toHaveCount(120);
+  // 캔들은 시세 응답으로 먼저 그려지고, 분석 응답이 늦게 오면 차트 데이터(흐름)가 바뀌어 십자선이 지워진다(Chart.tsx, 의도된 동작).
+  // 분석 응답을 받은 뒤 호버하고, 그 사이 다시 그려져 지워졌으면 같은 위치에 다시 호버한다(단언 값은 그대로).
+  await searched;
   const candleChart = page.getByRole('img', { name: '현재 캔들 차트', exact: true });
-  await hoverPlot(page, candleChart, 0, .25);
-  await expect(page.getByTestId('crosshair-date')).toHaveText(firstDate);
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await hoverPlot(page, candleChart, 0, .25);
+    await expect(page.getByTestId('crosshair-date')).toHaveText(firstDate, { timeout: 1000 });
+  }).toPass({ timeout: 10000 });
   const firstQuote = snapshot.prices.slice(-120)[0];
   const previousQuote = snapshot.prices.slice(-121)[0];
   const readout = page.getByTestId('quote-readout');
@@ -146,7 +154,7 @@ test('crosshair labels replace the dot, track cursor height and stay inside sing
   const [lastClose, previousClose] = [snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close];
   await expect(page.getByTestId('quote-change')).toHaveClass(lastClose < previousClose ? /down/ : lastClose > previousClose ? /up/ : /^quote-change $/);
   await expect(page.getByTestId('quote-change')).toHaveText(formatChange(snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close));
-  await page.screenshot({ path: 'test-results/crosshair.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/crosshair.png', fullPage: true });
   await page.getByRole('link', { name: 'HISTOCK', exact: true }).hover();
   await expect(page.getByTestId('crosshair-date')).toHaveCount(0);
   await expect(page.getByTestId('crosshair-price')).toHaveCount(0);
@@ -186,7 +194,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   ).json();
   await page.goto("/service");
   await expect(page.getByTestId("candle")).toHaveCount(120);
-  await page.screenshot({ path: "test-results/default.png", fullPage: true });
+  await saveShot(page, { path: "test-results/default.png", fullPage: true });
   await openAnalysis(page);
   await expect(page.getByTestId("volatility")).toHaveText(
     `${(actual.risk.fwd_vol_20d * 100).toFixed(1)}%`,
@@ -228,7 +236,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
     expect(panelAfter?.x).toBe(panelBefore?.x);
     expect(panelAfter?.width).toBe(panelBefore?.width);
     if (i === 0)
-      await page.screenshot({ path: "test-results/split.png", fullPage: true });
+      await saveShot(page, { path: "test-results/split.png", fullPage: true });
     await page.getByRole("button", { name: "선", exact: true }).click();
     await expect(page.getByTestId("candle")).toHaveCount(0);
     await expect(page.getByTestId("price-line")).toHaveCount(2);
@@ -240,7 +248,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
       await page.getByTestId("volume-bar").first().getAttribute("width"),
     ).toBe(wide);
     if (i === 0)
-      await page.screenshot({
+      await saveShot(page, {
         path: "test-results/hover-line.png",
         fullPage: true,
       });
@@ -254,7 +262,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   await openAnalysis(page);
   await expect(page.getByTestId("candle")).toHaveCount(20);
   await expect(page.locator(".case-strip button")).toHaveCount(actual.cases.length);
-  await page.screenshot({ path: "test-results/analysis.png", fullPage: true });
+  await saveShot(page, { path: "test-results/analysis.png", fullPage: true });
   expect(errors).toEqual([]);
 });
 test("historical live search never reuses unrelated OHLCV; holiday and observed results", async ({
@@ -357,7 +365,7 @@ test("offline backend can use explicit snapshot; mobile has no page overflow", a
   ).toBeVisible();
   await expect(page.locator("footer")).toContainText("분석: 저장본");
   await expect(page.getByTestId("volatility")).toBeVisible();
-  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+  await saveShot(page, { path: "test-results/mobile.png", fullPage: true });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -413,7 +421,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
   const historyEnd = snapshot.prices.length - 120 + start;
   const expected = snapshot.prices.slice(historyEnd - 119, historyEnd + 1).reduce((sum: number, p: {close: number}) => sum + p.close, 0) / 120;
   expect(Math.abs(inferred - expected)).toBeLessThan(.02);
-  await page.screenshot({ path: 'test-results/chart-zoom.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/chart-zoom.png', fullPage: true });
   await chart.getByRole('button', { name: '차트 배율 초기화' }).click();
   await expect(chart).toHaveAttribute('data-count', '120');
   await page.getByRole('button', { name: '60거래일', exact: true }).click();
@@ -477,7 +485,7 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
   const weeks = await chart.getByTestId('date-tick').allTextContents();
   expect(weeks.length).toBeGreaterThanOrEqual(7);
   expect(weeks.every(t => /^\d{1,2}\/\d{1,2}$/.test(t))).toBe(true);
-  await page.screenshot({ path: 'test-results/weekly-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/weekly-axis.png', fullPage: true });
   const plot = chart.locator('[data-zoom-plot="price"]');
   const before = Number(await chart.getAttribute('data-start'));
   await hoverPlot(page, plot, .5, .5);
@@ -537,14 +545,14 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
   await expect(chart).toHaveAttribute('data-start', '106');
   const [lastMonth, lastDay] = snapshot.dataDate.slice(5).split('-').map(Number);
   expect(await chart.getByTestId('date-tick').last().textContent()).toBe(`${lastMonth}/${lastDay}`);
-  await page.screenshot({ path: 'test-results/daily-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/daily-axis.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(chart.getByTestId('date-tick')).toHaveCount(14);
   await navigation.focus();
   await navigation.press('ArrowLeft');
   await expect(chart).toHaveAttribute('data-start', '105');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: 'test-results/mobile-daily-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/mobile-daily-axis.png', fullPage: true });
 });
 
 test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page, request }) => {
@@ -610,7 +618,7 @@ test('selecting a similar case scrolls to the comparison charts instead of the p
     const box = (await volume.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
-  await page.screenshot({ path: 'test-results/comparison-scroll.png' });
+  await saveShot(page, { path: 'test-results/comparison-scroll.png' });
   await page.keyboard.press('Escape');
   await page.locator('tbody .date-button').first().click();
   await expect(page.getByTestId('chart')).toHaveCount(2);
@@ -675,7 +683,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   await expect(details).toContainText("통계 요약 B2 · 반영");
   await expect(details).toContainText("CNN 패턴 E7 · 반영");
   await expect(details).toContainText(live.method_desc);
-  await page.screenshot({ path: "test-results/e06-analysis-1600.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-analysis-1600.png", fullPage: true });
 
   // Top 5 클릭 → 분할 비교 아래에 선택한 사례의 근거와 지표 비교
   await page.locator(".case-strip button").first().click();
@@ -688,7 +696,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
       f.diff_sd === null ? "판단 불가" : f.diff_sd < 0.5 ? "비슷" : f.diff_sd > 1 ? "다름" : "중간",
     ),
   );
-  await page.screenshot({ path: "test-results/e06-split-1600.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-split-1600.png", fullPage: true });
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chart")).toHaveCount(1);
   await expect(page.getByTestId("feature-row")).toHaveCount(0);
@@ -766,7 +774,7 @@ test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, miss
     await page.setViewportSize({ width, height: 900 });
     expect(await noPageOverflow(page), `analysis ${width}px`).toBe(true);
   }
-  await page.screenshot({ path: "test-results/e06-analysis-390.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-analysis-390.png", fullPage: true });
 
   await page.locator(".case-strip button").first().click();
   await expect(page.getByTestId("feature-grade").first()).toHaveText("판단 불가");
@@ -775,7 +783,7 @@ test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, miss
     await page.setViewportSize({ width, height: 900 });
     expect(await noPageOverflow(page), `split ${width}px`).toBe(true);
   }
-  await page.screenshot({ path: "test-results/e06-split-390.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-split-390.png", fullPage: true });
   await page.locator(".case-strip button").nth(1).click();
   await expect(page.getByTestId("feature-empty")).toBeVisible();
   await expect(page.getByTestId("selected-scores")).toContainText("—");
