@@ -251,6 +251,10 @@ test("with prices off (production) the after-window uses the AI cumulative path;
   expect(calls.every((c) => c.endsWith("|239"))).toBe(true);
   await page.locator(".case-strip button").nth(0).hover();
   await expect(page.getByTestId("comparison-after-line")).toHaveCount(1);
+  // 시세가 없으면 기준 문구(시작 종가 = 100 …)는 한 번만, 과거 사례 범례는 따로 표시
+  const readouts = page.getByTestId("chart").first().locator(".chart-readout");
+  await expect(readouts.filter({ hasText: "시작 종가 = 100" })).toHaveCount(1);
+  await expect(readouts.locator(".past")).toContainText("이후 20거래일 실제 결과");
   await page.locator(".case-strip button").nth(0).click();
   const past = page.locator(".split section").nth(0);
   await expect(past.getByTestId("after-candle")).toHaveCount(0);

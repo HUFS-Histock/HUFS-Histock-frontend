@@ -234,6 +234,9 @@ export function Chart({
   };
   const change = quote && previous ? quote.close - previous.close : null;
   const changeRate = change !== null && previous ? change / previous.close * 100 : null;
+  const basis = `시작 종가 = 100 · 상대 거래일 정렬${afterSlots ? " · D0 이후는 D0 종가 대비" : ""}`;
+  // 시세가 없고 크로스헤어도 없으면 첫 줄이 이미 기준을 보여 주므로, 과거 사례 범례 줄에서는 반복하지 않는다.
+  const basisShown = !quote && index === null;
   return (
     <div ref={chartRef} className="chart" data-testid="chart" data-count={count} data-start={start} data-position={position} data-total={total} data-zoomed={zoomed}
       tabIndex={zoomed ? 0 : undefined} role="region" aria-label={`${title} 차트 탐색`}
@@ -245,16 +248,14 @@ export function Chart({
       }}>
       {quote ? <QuoteReadout title={title} quote={quote} change={change} changeRate={changeRate} /> : <div className="chart-readout" aria-live="off">
         {index === null ? (
-          <span>
-            시작 종가 = 100 · 상대 거래일 정렬{afterSlots ? " · D0 이후는 D0 종가 대비" : ""}
-          </span>
+          <span>{basis}</span>
         ) : (
           <span>
             {relativeText(index)}
           </span>
         )}
       </div>}
-      {past && <div className="chart-readout"><span>시작 종가 = 100 · 상대 거래일 정렬{afterSlots ? " · D0 이후는 D0 종가 대비" : ""}</span><span className="past">┄ 과거 {comparison?.date}{comparisonAfter ? " · 이후 20거래일 실제 결과" : ""}</span></div>}
+      {past && <div className="chart-readout">{!basisShown && <span>{basis}</span>}<span className="past">┄ 과거 {comparison?.date}{comparisonAfter ? " · 이후 20거래일 실제 결과" : ""}</span></div>}
       {averages && !isRelative && (
         <div className="ma-legend">
           이동평균　
