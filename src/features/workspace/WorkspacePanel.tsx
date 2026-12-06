@@ -15,6 +15,7 @@ import type { useAnalysis } from "../analysis/useAnalysis";
 import type { useChartView } from "../chart/useChartView";
 import type { PriceData } from "../chart/usePriceData";
 import { useSecondsLeft } from "../../lib/useSecondsLeft";
+import { priceDateText } from "../chart/priceData";
 
 type Props = {
   analysis: ReturnType<typeof useAnalysis>;
@@ -52,6 +53,7 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
   }, [chart.selected]);
 
   const priceWait = useSecondsLeft(prices.status.kind === "error" ? prices.status.retryUntil : null);
+  const priceDateNote = priceDateText(prices, chart.displayDate, analysis.health);
   // 요청한 분석 날짜와 차트 날짜가 다를 때(진행 중·실패) 차트가 어느 기준인지 밝힌다.
   const pending = analysis.requested;
   const dateNote =
@@ -122,9 +124,17 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                 className="snapshot-label"
                 data-testid="price-source"
                 data-status={prices.status.kind}
+                data-consistency={
+                  prices.consistency.checked ? (prices.consistency.mismatched.length ? "mismatch" : "ok") : "unchecked"
+                }
                 title={
                   prices.status.kind === "api"
-                    ? `${prices.status.series.adjustmentNote} 받은 시각 ${prices.status.series.fetchedAt}`
+                    ? [
+                        `${prices.status.series.adjustmentNote} 받은 시각 ${prices.status.series.fetchedAt}`,
+                        prices.consistency.summary,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
                     : undefined
                 }
               >
@@ -176,7 +186,7 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                   type={chart.chartType}
                   title="현재"
                   averages={chart.chartCount > 20 && !chart.hovered}
-                  emptyNote={prices.labels.emptyNote}
+                  emptyNote={prices.emptyNoteFor(chart.displayDate)}
                 />
                 <RangeControls
                   available={chart.availablePeriods}
@@ -199,6 +209,11 @@ export function WorkspacePanel({ analysis, chart, prices }: Props) {
                     {priceWait > 0 ? `시세 다시 불러오기 (${priceWait}초 후)` : "시세 다시 불러오기"}
                   </button>
                 )}
+              </p>
+            )}
+            {priceDateNote && (
+              <p className="notice price-notice" data-testid="price-date-note">
+                {priceDateNote}
               </p>
             )}
             {showAI && !chart.selected && (

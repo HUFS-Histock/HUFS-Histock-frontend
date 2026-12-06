@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { alignSearchPaths } from "./support/alignPaths";
 
 /**
  * Phase 5: 분석 요청 구조(health·methods 재사용, 중복 방지), 실패 시 날짜 표시, HAR-X 미제공 안내, Escape 처리.
@@ -31,18 +32,24 @@ async function analyze(page: Page, date?: string, method?: string) {
   if (method) await page.getByLabel("분석 방식", { exact: true }).selectOption(method);
   await page.getByRole("button", { name: "분석하기", exact: true }).click();
 }
-/** 합성 일봉 시세(실제 아님): 요청한 기준일까지 평일 일봉. */
+/** 합성 일봉(실제 아님): end로 끝나는 평일 일봉 count개. */
+function syntheticCandles(end: string, count: number) {
+  const candles = [];
+  for (let t = Date.parse(end); candles.length < count; t -= 86400000) {
+    const day = new Date(t).getUTCDay();
+    if (day === 0 || day === 6) continue;
+    const close = 400 + (t / 86400000) % 37;
+    candles.unshift({ date: new Date(t).toISOString().slice(0, 10), open: close, high: close + 2, low: close - 2, close, volume: 1_000_000 });
+  }
+  return candles;
+}
+/** 합성 일봉 시세(실제 아님): 요청한 기준일까지 평일 일봉. 분석 응답의 상대 흐름(path)은 이 합성 시세와 맞춘다. */
 async function routeSyntheticPrices(page: Page) {
+  await alignSearchPaths(page, (end) => syntheticCandles(end, 20).map((c) => c.close));
   await page.route("**/api/v1/prices?**", (route) => {
     const p = new URL(route.request().url()).searchParams;
     const end = p.get("end")!, lookback = Number(p.get("lookback") ?? 0);
-    const candles = [];
-    for (let t = Date.parse(end); candles.length < lookback + 1; t -= 86400000) {
-      const day = new Date(t).getUTCDay();
-      if (day === 0 || day === 6) continue;
-      const close = 400 + (t / 86400000) % 37;
-      candles.unshift({ date: new Date(t).toISOString().slice(0, 10), open: close, high: close + 2, low: close - 2, close, volume: 1_000_000 });
-    }
+    const candles = syntheticCandles(end, lookback + 1);
     return route.fulfill({
       json: { symbol: "SPY", currency: "USD", interval: "1day", source: "synthetic-test", sourceName: "합성 테스트 시세(실제 아님)",
         adjustment: "split_dividend", adjustmentNote: "", dataDate: end, start: end, end, lookback,
@@ -89,13 +96,16 @@ test("a retry after a failure refreshes AI health but keeps the session's method
 });
 
 test("a result newer than the known AI data date makes the next analysis refresh health", async ({ page }) => {
+  // AI 데이터 최신일 다음 날(날짜 고정 대신 실행 중인 AI 기준으로 계산)
+  const health = await (await page.request.get("/api/v1/analysis/health")).json();
+  const newer = new Date(Date.parse(health.date_end) + 86400000).toISOString().slice(0, 10);
   const counts = track(page);
   await page.goto("/service");
   await openAnalysis(page);
   await settle(page);
   await page.route("**/api/v1/analysis/search?**", async (route) => {
     const real = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...real, query: { ...real.query, date: "2026-11-03" } } }); // AI 데이터가 하루 갱신된 상황
+    await route.fulfill({ json: { ...real, query: { ...real.query, date: newer } } }); // AI 데이터가 하루 갱신된 상황
   });
   await analyze(page);
   await settle(page);
@@ -115,7 +125,7 @@ test("a failed analysis keeps the chart on the last successful date and says so;
   await expect(page.locator(".ohlc time")).toHaveText(health.date_end);
   let mode: "slow-fail" | "ok" = "slow-fail";
   await page.route("**/api/v1/analysis/search?**", async (route) => {
-    if (mode === "ok") return route.continue();
+    if (mode === "ok") return route.fallback(); // 실제 응답(앞서 등록한 path 맞춤 처리를 거친다)
     await new Promise((r) => setTimeout(r, 1200));
     return route.fulfill({ status: 503, json: { code: "AI_UNAVAILABLE", message: "분석 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요." } });
   });

@@ -162,6 +162,8 @@ export type PriceSeries = {
   fetchedAt: string;
   /** true면 제공자 갱신에 실패해 fetchedAt 시각의 이전 데이터를 받은 것. */
   stale: boolean;
+  /** 시세 이용 범위: internal(개발자 내부 검증용) | display(공개 표시 권한 확인). 이전 백엔드는 보내지 않는다(null). */
+  licenseScope: string | null;
   candles: Candle[];
 };
 /** 백엔드 오류 응답의 HTTP 상태와 code를 함께 전달한다(메시지는 기존과 같다). */
@@ -541,6 +543,7 @@ export function parsePriceSeries(value: unknown): PriceSeries {
     fetchedAt,
     // 이전 버전 백엔드는 stale을 보내지 않는다.
     stale: v.stale === undefined ? false : boolean(v.stale),
+    licenseScope: v.licenseScope === undefined || v.licenseScope === null ? null : string(v.licenseScope),
     candles: parseCandles(v.candles),
   };
   const { candles } = result;

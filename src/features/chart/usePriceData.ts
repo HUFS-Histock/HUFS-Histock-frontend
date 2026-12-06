@@ -13,6 +13,7 @@ import {
   snapshotMode,
 } from "./priceData";
 import type { PriceEntry, PriceRequest } from "./priceData";
+import { checkWindows, diffText } from "./priceConsistency";
 
 /** 받아 둔 응답 수 상한. 화면에 필요한 요청(현재 기준일·현재 Top 5)은 지우지 않는다. */
 const MAX_ENTRIES = 40;
@@ -33,6 +34,8 @@ type Options = {
  * - 취소는 다음 작업 단위로 미룬다: 같은 키로 곧바로 다시 필요해지면(React StrictMode의 effect 재실행 등)
  *   취소를 거두고 진행 중인 요청을 그대로 쓴다.
  * - 시세 실패는 AI 분석 상태와 분리된다. 차트는 일봉이 없으면 분석 API의 누적 수익률 흐름을 그린다.
+ * - 시세 API 일봉의 20거래일 누적 수익률이 분석 응답의 path(AI 데이터)와 허용 오차보다 다르면 그 기준일의 일봉을
+ *   쓰지 않는다(windowAt이 null → 차트는 분석 데이터의 누적 수익률). priceConsistency.ts 참고.
  */
 export function usePriceData({ displayDate, result, snapshot, analysisSource }: Options) {
   const entries = useRef(new Map<string, PriceEntry>());
@@ -140,11 +143,43 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
   const mode = snapshotMode({ dev, hasSnapshot: !!snapshot, analysisSource, main: mainEntry });
   const status = priceStatus(mainEntry, mode, !!displayDate);
   const blocks = mode ? [] : okBlocks(entries.current, mainKey);
+  // 외부 시세(API)만 대조한다. 개발용 저장본은 AI 데이터에서 만든 것이라 대조 대상이 아니다.
+  const checks = mode ? [] : checkWindows(result, (d) => findWindow(blocks, d, 20));
+  const mismatched = new Set(checks.filter((c) => !c.ok).map((c) => c.date));
 
-  /** endDate로 끝나는 연속 일봉 count개. 없으면 null(차트는 상대 흐름으로 대체). */
+  /** endDate로 끝나는 연속 일봉 count개. 없거나 분석 데이터와 맞지 않으면 null(차트는 상대 흐름으로 대체). */
   function windowAt(endDate: string, count = 20): Candle[] | null {
     if (mode) return snapshot ? windowFor(snapshot.prices, endDate, count) : null;
+    if (mismatched.has(endDate)) return null;
     return findWindow(blocks, endDate, count);
+  }
+
+  const base = priceLabels(status);
+  const worst = checks.reduce((m, c) => Math.max(m, c.maxDiff), 0);
+  const mismatchNote = mismatched.size
+    ? `시세 제공자 데이터의 20거래일 수익률이 분석 데이터와 달라(최대 차이 ${diffText(worst)}) ${[...mismatched].join(", ")} 구간은 가격·거래량 대신 분석 데이터의 누적 수익률로 표시해요.`
+    : null;
+  const labels = {
+    ...base,
+    notice: [base.notice, mismatchNote].filter(Boolean).join(" ") || null,
+  };
+  const consistency = {
+    /** checked: 대조한 구간 수, mismatched: 맞지 않아 일봉을 쓰지 않는 기준일, maxDiff: 대조한 구간의 최대 차이. */
+    checked: checks.length,
+    mismatched: [...mismatched],
+    maxDiff: checks.length ? worst : null,
+    summary: checks.length
+      ? (mismatched.size
+        ? `분석 데이터와 20거래일 수익률 대조: ${checks.length}개 구간 중 ${mismatched.size}개 불일치(최대 차이 ${diffText(worst)})`
+        : `분석 데이터와 20거래일 수익률 대조: ${checks.length}개 구간 일치(최대 차이 ${diffText(worst)})`)
+      : null,
+  };
+
+  /** 기준일별 빈 차트 설명: 분석 데이터와 맞지 않아 숨긴 구간은 그 이유를 밝힌다. */
+  function emptyNoteFor(endDate: string | undefined): string {
+    return endDate && mismatched.has(endDate)
+      ? "시세 제공자 데이터가 분석 데이터와 달라 이 구간은 가격·거래량을 표시하지 않아요. 시작값을 100으로 맞춘 분석 데이터의 누적 수익률을 표시합니다."
+      : labels.emptyNote;
   }
 
   /** 실패한 현재·사례 요청을 지우고 다시 받는다. */
@@ -155,7 +190,7 @@ export function usePriceData({ displayDate, result, snapshot, analysisSource }: 
     setRetryToken((n) => n + 1);
   }
 
-  return { status, labels: priceLabels(status), windowAt, retry };
+  return { status, labels, windowAt, emptyNoteFor, consistency, retry };
 }
 
 function okBlocks(entries: Map<string, PriceEntry>, firstKey: string | null = null): Candle[][] {

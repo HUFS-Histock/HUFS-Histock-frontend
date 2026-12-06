@@ -31,7 +31,7 @@ export function SplitComparison({
             path={selected.path}
             type={chartType}
             title="과거"
-            emptyNote={prices.labels.emptyNote}
+            emptyNote={prices.emptyNoteFor(selected.date)}
           />
         </section>
         <section>
@@ -42,7 +42,7 @@ export function SplitComparison({
             path={result?.query.path}
             type={chartType}
             title="현재"
-            emptyNote={prices.labels.emptyNote}
+            emptyNote={prices.emptyNoteFor(displayDate)}
           />
         </section>
       </div>

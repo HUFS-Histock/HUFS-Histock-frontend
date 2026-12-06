@@ -40,6 +40,9 @@ test("price series parses every response field and keeps candles ascending", () 
   const { stale: _ignored, ...older } = series();
   assert.equal(parsePriceSeries(older).stale, false, "이전 백엔드처럼 stale이 없으면 false");
   assert.equal(parsePriceSeries(series({ adjustmentNote: "" })).adjustmentNote, "");
+  assert.equal(parsePriceSeries(older).licenseScope, null, "이전 백엔드처럼 licenseScope가 없으면 null");
+  assert.equal(parsePriceSeries(series({ licenseScope: "internal" })).licenseScope, "internal");
+  assert.throws(() => parsePriceSeries(series({ licenseScope: 1 })));
 });
 
 test("normal adjustment rounding is accepted and aligned; larger OHLC violations are rejected", () => {

@@ -1,4 +1,4 @@
-import type { Candle, PriceSeries } from "../../lib/api.ts";
+import type { Candle, Health, PriceSeries } from "../../lib/api.ts";
 import { windowFor } from "./chartMath.ts";
 
 /** 시세 데이터 조회 규칙과 화면 문구. React와 분리해 단위 테스트한다. */
@@ -111,7 +111,9 @@ export function priceLabels(status: PriceStatus): PriceLabels {
       const { series } = status;
       const adjusted = adjustmentLabel(series.adjustment);
       return {
-        badge: `${series.sourceName} · ${adjusted} · 실시간 아님${series.stale ? " · 이전 수신본" : ""}`,
+        badge: `${series.sourceName} · ${adjusted} · 실시간 아님${series.stale ? " · 이전 수신본" : ""}${
+          series.licenseScope === "internal" ? " · 내부 검증용" : ""
+        }`,
         footer: `${series.sourceName}(${adjusted}, 시세 최신 ${series.dataDate}${series.stale ? ", 이전 수신본" : ""})`,
         sidebar: "외부 시세 종가 기준",
         emptyNote: `이 구간의 가격·거래량을 받지 못했어요. ${RELATIVE_FLOW}`,
@@ -153,4 +155,22 @@ export function priceLabels(status: PriceStatus): PriceLabels {
         retry: true,
       };
   }
+}
+
+/**
+ * 최신 분석을 보고 있는데 시세 제공자에 더 늦은 거래일이 있으면 두 기준일을 구분해 알린다.
+ * 차트는 분석 기준일까지만 그리므로(시세 요청 end = 분석 기준일) 시세 최신일과 다를 수 있다.
+ * AI 데이터 갱신이 보류된 경우(Phase 12-B)는 그 사실도 함께 밝힌다. 과거 날짜를 분석할 때는 표시하지 않는다.
+ */
+export function priceDateText(prices: { status: PriceStatus }, displayDate: string | undefined, health: Health | null): string | null {
+  const { status } = prices;
+  if (status.kind !== "api" || !displayDate || !health || displayDate !== health.date_end) return null;
+  const { dataDate } = status.series;
+  if (dataDate <= displayDate) return null;
+  const quality = health.data_quality;
+  const held =
+    quality?.status === "held"
+      ? ` AI 분석 데이터는 새 데이터가 신뢰성 검증을 통과하지 못해 갱신을 보류하고 마지막 정상 데이터(${quality.active_data_date ?? health.date_end})로 분석하고 있어요.`
+      : "";
+  return `시세는 ${dataDate}까지 받았지만 AI 분석 데이터가 ${displayDate}까지라 차트는 분석 기준일(${displayDate})까지 표시해요.${held}`;
 }
