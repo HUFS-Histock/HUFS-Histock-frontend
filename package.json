@@ -13,7 +13,8 @@
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:e2e": "playwright test",
     "lint": "oxlint src e2e",
-    "snapshot": "../HUFS-Histock-AI/.venv/bin/python scripts/prepare_snapshot.py"
+    "snapshot": "../HUFS-Histock-AI/.venv/bin/python scripts/prepare_snapshot.py",
+    "snapshot:check": "../HUFS-Histock-AI/.venv/bin/python scripts/prepare_snapshot.py --check"
   },
   "dependencies": {
     "react": "^19.3.1",

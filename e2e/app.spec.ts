@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Snapshot } from "../src/lib/api";
 
 // 시세 API 고정 픽스처: 아래 기존 테스트의 기대값은 snapshot.json에서 계산하므로 시세 응답도 같은 저장본으로 만든다.
@@ -44,6 +44,24 @@ test.beforeEach(async ({ page, request }) => {
     });
   });
 });
+/**
+ * 개발용 저장본(public/snapshot.json)이 실행 중인 AI의 최신 기준일(health.date_end)과 같은지 먼저 확인한다.
+ * 화면은 최신 기준일로 열리고 위 시세 픽스처는 저장본으로 만들기 때문에, 최신 기준일의 240거래일·Top 5를 단언하는 테스트는
+ * 두 날짜가 같아야 의미가 있다. 다르면(AI 데이터 갱신 후 저장본을 그대로 둔 경우) 엉뚱한 단언 실패 대신 갱신 방법을 알리고 멈춘다.
+ * 단언 자체는 바꾸지 않는다. 갱신: zsh ../HUFS-Histock-backend/scripts/local-stack.sh snapshot
+ */
+async function currentSnapshot(request: APIRequestContext): Promise<Snapshot> {
+  const [snapshot, health] = await Promise.all([
+    request.get("/snapshot.json").then((r) => r.json() as Promise<Snapshot>),
+    request.get("/api/v1/analysis/health").then((r) => r.json() as Promise<{ date_end: string }>),
+  ]);
+  expect(
+    snapshot.dataDate,
+    `개발용 저장본 기준일 ${snapshot.dataDate} ≠ AI health.date_end ${health.date_end}. ` +
+      "저장본을 갱신하세요: zsh ../HUFS-Histock-backend/scripts/local-stack.sh snapshot",
+  ).toBe(health.date_end);
+  return snapshot;
+}
 async function openAnalysis(page: Page) {
   await page
     .getByRole("button", { name: /보조지표/, exact: false })
@@ -87,7 +105,7 @@ async function cutDateTicks(scope: Locator) {
 }
 
 test('crosshair labels replace the dot, track cursor height and stay inside single/split/mobile charts', async ({ page, request }) => {
-  const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   const firstDate = snapshot.prices.slice(-120)[0].date;
   await page.goto('/service');
   await expect(page.getByTestId('candle')).toHaveCount(120);
@@ -157,6 +175,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   page,
   request,
 }) => {
+  await currentSnapshot(request);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const health = await (await request.get("/api/v1/analysis/health")).json();
@@ -358,7 +377,7 @@ test("offline backend can use explicit snapshot; mobile has no page overflow", a
 });
 
 test('chart-local zoom follows the pointer, aligns volume and preserves analysis and page layout', async ({ page, request }) => {
-  const snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   let searches = 0;
   page.on('request', r => { if (r.url().includes('/analysis/search?')) searches++; });
   await page.goto('/service');
@@ -444,7 +463,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
 });
 
 test('horizontal pan keeps candle and volume dates aligned and date ticks adapt to zoom', async ({ page, request }) => {
-  const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
@@ -528,7 +547,8 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
   await page.screenshot({ path: 'test-results/mobile-daily-axis.png', fullPage: true });
 });
 
-test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page }) => {
+test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page, request }) => {
+  await currentSnapshot(request);
   await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
@@ -616,6 +636,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   page,
   request,
 }) => {
+  await currentSnapshot(request);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
