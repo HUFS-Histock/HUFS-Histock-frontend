@@ -51,7 +51,7 @@ SPY 차트와 과거 유사 국면을 살펴보는 React · TypeScript · Vite �
 
 Node 24 이상과 Chrome을 사용합니다. 형제 저장소의 FastAPI(8000)와 Spring Boot(8080)를 먼저 실행합니다.
 
-세 서버를 한 번에 띄우려면 백엔드 저장소의 `scripts/local-stack.sh`를 씁니다(`zsh ../HUFS-Histock-backend/scripts/local-stack.sh start|stop|status|restart`, 백엔드 README 참고). 8080을 다른 프로그램이 쓰면 백엔드는 8180 등 빈 포트에서 뜨고, Vite 프록시는 `HISTOCK_API_TARGET`(기본 `http://127.0.0.1:8080`)으로 그 주소를 따라갑니다. 화면 주소는 그대로 <http://127.0.0.1:5173/>입니다.
+세 서버를 한 번에 띄우려면 백엔드 저장소의 `scripts/local-stack.sh`를 씁니다(`zsh ../HUFS-Histock-backend/scripts/local-stack.sh start|stop|status|restart`, 백엔드 README 참고). Phase 15-H부터 로컬 스택의 백엔드 기본 포트는 8180(관리 8181, 다른 프로젝트가 8080을 끄는 문제 회피)이고, Vite 프록시는 스크립트가 넘긴 `HISTOCK_API_TARGET`으로 그 주소를 따라갑니다. `HISTOCK_API_TARGET` 없이 `npm run dev`만 실행하면 프록시 기본값은 Spring Boot 단독 실행 기본값인 `http://127.0.0.1:8080`입니다. 화면 주소는 그대로 <http://127.0.0.1:5173/>입니다.
 
 ```sh
 npm ci
