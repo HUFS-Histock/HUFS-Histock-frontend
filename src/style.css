@@ -2573,8 +2573,14 @@
   .guide-desc .guide-ops {
     margin-top: 8px;
   }
-  .portal-step .portal-info-title.guide-notices-title {
+  .portal-step .portal-info-title.guide-notices-title,
+  .portal-step .portal-info-title.guide-next-title {
     margin-top: 14px;
+  }
+  .guide-desc .guide-subhead {
+    margin: 16px 0 6px;
+    color: #191c21;
+    font-size: 14px;
   }
   .guide-desc code {
     padding: 1px 4px;

@@ -222,6 +222,17 @@ test("guide has five steps, explains the 20-day window against chart ranges and 
   await expect(page.locator("section#indicators")).toContainText("실제 응답 예시");
   await expect(page.locator("section#compare").getByTestId("after-window-diagram")).toContainText("실제 데이터가 아닙니다");
   await expect(page.locator("section#compare")).toContainText("예측이나 신뢰구간이 아닙니다");
+  // 유사 시장 비교 단계: 시장 분석 화면 '검색 근거' 표의 지표 이름·판단(비슷·중간·다름)으로 설명하고, 실제 응답 예시를 같은 형식으로 보여 준다.
+  const compare = page.locator("section#compare");
+  await expect(compare.getByRole("heading", { level: 3, name: "현재와 과거의 시장 지표 비교" })).toBeVisible();
+  for (const label of ["최근 20일 수익률", "VIX(공포지수)", "VIX 기간구조", "1년 고점 대비", "2년 금리", "장단기 금리차", "물가상승률", "비슷·중간·다름"])
+    await expect(compare.locator(".guide-desc"), label).toContainText(label);
+  const example = compare.getByTestId("guide-feature-example");
+  await expect(example.locator("thead th")).toHaveText(["지표", "현재", "과거", "판단"]);
+  await expect(example.locator("tbody th")).toHaveText(["VIX", "최근 20일 수익률", "최근 20일 변동성", "물가상승률"]);
+  await expect(example.locator("tbody .grade")).toHaveText(["비슷", "비슷", "중간", "다름"]);
+  await expect(example.locator("tbody tr").first()).toContainText("25.5");
+  await expect(compare).toContainText("실제 응답 예시");
   const list = (await (await page.request.get("/api/v1/analysis/tickers")).json()) as { tickers: { ticker: string }[] };
   await expect(page.getByTestId("guide-tickers").locator("tbody th")).toHaveText(list.tickers.map((t) => t.ticker));
   await expect(page.getByTestId("guide-methods")).not.toBeEmpty();

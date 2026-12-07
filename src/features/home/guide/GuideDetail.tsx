@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { percent, tone } from "../../../lib/format";
+import { featureValue, gradeText, similarityGrade } from "../../analysis/evidence";
 import { DEFAULT_TICKER, searchExample } from "../../../lib/tickers";
 import { useTickers } from "../../ticker/useTickers";
 import { AfterWindowDiagram } from "../shared/AfterWindowDiagram";
@@ -194,6 +195,13 @@ const GuideDetail = () => {
               "‘이후 20거래일’ 버튼은 기준일 뒤의 실제 흐름을 잇습니다. 최신 기준일은 ‘관측 전’으로 비워 둡니다.",
             ]}
           />
+          <h3 className="guide-subhead">현재와 과거의 시장 지표 비교</h3>
+          <p>
+            사례를 클릭하면 ‘검색 근거’ 아래 표에서 선택한 과거 사례와 현재의 시장 지표를 비교할 수 있습니다. 최근 20일 수익률·변동성, VIX(공포지수)와
+            VIX 기간구조, 1년 고점 대비, 2년 금리, 장단기 금리차, 물가상승률을 보며 두 시장이 어떤 점에서 비슷하고 다른지 확인해 보세요. ‘판단’
+            칸은 지표마다 비슷·중간·다름으로 알려 줍니다.
+          </p>
+          <p>차트의 움직임과 함께 시장 환경을 비교하면 AI가 찾은 유사 사례를 이해하는 데 도움이 됩니다.</p>
         </>
       ),
       detail: (
@@ -201,6 +209,37 @@ const GuideDetail = () => {
           <p className="portal-info-title">분석 구간과 이후 20거래일</p>
           <AfterWindowDiagram />
           <p className="portal-info-note">Top 5 이후 흐름의 범위·중앙값은 과거 결과의 요약이며 예측이나 신뢰구간이 아닙니다.</p>
+          <p className="portal-info-title guide-next-title">현재와 과거의 시장 지표 비교</p>
+          <div className="table-scroll">
+            <table className="portal-table guide-table" data-testid="guide-feature-example">
+              <caption>현재(2026.11.02)와 1위 사례(2022.09.02)의 지표 비교, 8개 중 4개</caption>
+              <thead>
+                <tr>
+                  <th scope="col">지표</th>
+                  <th scope="col">현재</th>
+                  <th scope="col">과거</th>
+                  <th scope="col">판단</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ex.topCaseFeatures.map((f) => {
+                  const grade = similarityGrade(f.diff_sd);
+                  return (
+                    <tr key={f.key}>
+                      <th scope="row">{f.label}</th>
+                      <td>{featureValue(f.key, f.query)}</td>
+                      <td>{featureValue(f.key, f.case)}</td>
+                      <td>{grade && <span className={`grade ${grade}`}>{gradeText[grade]}</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="portal-info-note">
+            <span className="guide-badge real">{ex.kind}</span> SPY · 2026.11.02 · 1위 사례 2022.09.02 · 로컬 서버 응답({ex.topCaseFeaturesRetrieved} 조회).{" "}
+            {ex.note}
+          </p>
         </div>
       ),
     },

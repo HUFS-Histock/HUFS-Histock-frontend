@@ -37,6 +37,17 @@ export const analysisExample = {
   ],
   /** cases[0].vix(1위 사례 기준일의 VIX). */
   topCaseVix: 25.47,
+  /**
+   * cases[0].explain.features 중 4개(이용 가이드 '현재와 과거의 시장 지표 비교' 예시): label·query·case·diff_sd를 그대로 옮김.
+   * 로컬 서비스 AI(같은 SPY 정책, hybrid λ=0.25)의 같은 기준일 응답(2026-12-07 조회)에서 옮겼다. 1위 사례·유사도·VIX가 위 운영 예시와 같다.
+   */
+  topCaseFeatures: [
+    { key: "vix", label: "VIX", query: 21.15, case: 25.47, diff_sd: 0.490604 },
+    { key: "ret20", label: "최근 20일 수익률", query: -0.029336, case: -0.051346, diff_sd: 0.473022 },
+    { key: "rv20", label: "최근 20일 변동성", query: 0.113515, case: 0.200886, diff_sd: 0.757125 },
+    { key: "cpi", label: "물가상승률", query: 3.677921, case: 8.449856, diff_sd: 2.419885 },
+  ],
+  topCaseFeaturesRetrieved: "2026-12-07",
   /** actual: 기준일 이후 실제 관측된 20거래일 결과(응답을 옮긴 날 기준 관측 완료). */
   actual: { returnRate: -0.017351, maxDrawdown: -0.100416, crash: true },
   volatility: 0.157821,
