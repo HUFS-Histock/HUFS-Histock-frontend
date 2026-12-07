@@ -2,7 +2,10 @@ import type { Analysis } from "../../lib/api";
 import { percent } from "../../lib/format";
 import { HARX_HISTORY_NOTE, crashBasis } from "./evidence";
 
-/** 급락 확률 카드의 산출 근거. 최종값은 서버 값 그대로이며 프론트에서 다시 계산하지 않는다. */
+/**
+ * 급락 확률 카드의 산출 근거. 최종값은 서버 값 그대로이며 프론트에서 다시 계산하지 않는다.
+ * 급락 기준은 AI config features.crash_mdd(모든 종목 공통 이후 20거래일 최대낙폭 5%)와 같다.
+ */
 export function CrashBasis({ risk }: { risk: Analysis["risk"] }) {
   const b = crashBasis(risk);
   // HAR-X 변동성지수 입력이 VIX가 아니면(QQQ·NVDA = VXN) 이름을 밝힌다.
@@ -11,6 +14,10 @@ export function CrashBasis({ risk }: { risk: Analysis["risk"] }) {
     <details className="basis" data-testid="crash-basis">
       <summary>산출 근거 보기</summary>
       <dl>
+        <div>
+          <dt>급락 기준</dt>
+          <dd data-testid="crash-definition">이후 20거래일 최대낙폭 5% 이상</dd>
+        </div>
         <div>
           <dt>적용 구성</dt>
           <dd data-testid="crash-model">

@@ -668,6 +668,8 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   const basis = page.getByTestId("crash-basis");
   await expect(basis.getByTestId("crash-harx")).toBeHidden();
   await basis.locator("summary").click();
+  // 급락 기준(모든 종목 공통 이후 20거래일 최대낙폭 5%)을 산출 근거에서 확인할 수 있다.
+  await expect(basis.getByTestId("crash-definition")).toHaveText("이후 20거래일 최대낙폭 5% 이상");
   await expect(basis.getByTestId("crash-model")).toHaveText(live.risk.crash_prob_model);
   await expect(basis.getByTestId("crash-harx")).toHaveText(pct(live.risk.crash_prob_harx));
   await expect(basis.getByTestId("crash-cases")).toContainText(pct(live.risk.crash_prob_cases));
