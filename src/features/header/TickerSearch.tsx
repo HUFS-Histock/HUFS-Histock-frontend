@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { STATUS_TEXT, displayInput, instrument, matchTickers } from "../../lib/tickers";
+import { STATUS_TEXT, displayInput, instrument, matchTickers, searchExample } from "../../lib/tickers";
 import type { TickerInfo, TickerList } from "../../lib/tickers";
 
 export type TickerSearchProps = {
@@ -119,7 +119,7 @@ export function TickerSearch({ ticker, list, status, onSelect, onRetry }: Ticker
         enterKeyHint="go"
         maxLength={40}
         value={query}
-        placeholder={focused ? "티커·종목명 검색 (예: QQQ, 나스닥 100)" : `${current.ticker} · ${current.shortName}`}
+        placeholder={focused ? `티커·종목명 검색 (예: ${searchExample(list)})` : `${current.ticker} · ${current.shortName}`}
         onFocus={() => {
           setFocused(true);
           setOpen(true);
@@ -180,7 +180,7 @@ export function TickerSearch({ ticker, list, status, onSelect, onRetry }: Ticker
           {list && matches.length === 0 && (
             <p className="ticker-popup-note" role="status" data-testid="ticker-no-match">
               {shown ? `'${shown}'과(와) 일치하는 지원 종목이 없어요. ` : ""}현재 지원 종목은{" "}
-              {list.tickers.map((t) => t.ticker).join(", ")}이고 개별 주식은 아직 지원하지 않아요.
+              {list.tickers.map((t) => t.ticker).join(", ")}이에요.
             </p>
           )}
         </div>

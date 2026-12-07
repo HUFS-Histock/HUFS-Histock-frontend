@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import type { APIRequestContext, Page, Route } from "@playwright/test";
 
 /**
- * Phase 15·16 다중 종목(SPY·QQQ·NVDA): 종목 검색창, 종목별 분석 화면, URL·종목 전환, 이전 응답 혼용 방지, 종목별 시세 요청.
+ * 다중 종목(SPY·QQQ·NVDA): 종목 검색창, 종목별 분석 화면, URL·종목 전환, 이전 응답 혼용 방지, 종목별 시세 요청.
  * 실제 백엔드·AI(공통 CNN, 종목별 데이터)를 쓴다. 기대값은 같은 실행 중 API 응답에서 읽는다(날짜를 하드코딩하지 않음).
  * 시세는 실행 중인 백엔드 설정을 그대로 쓴다(Oracle과 같은 미제공이면 차트는 AI 누적 수익률).
  */
@@ -200,7 +200,10 @@ test("NVDA opens from its Korean name: individual-stock names, VXN risk index, N
   await expect(page.getByTestId("price-source")).not.toHaveAttribute("data-status", "snapshot");
   await page.getByRole("button", { name: "종목정보" }).click();
   await expect(page.getByTestId("instrument-info")).toContainText("NVIDIA Corporation");
-  await expect(page.getByTestId("instrument-info")).toContainText("다른 개별 주식으로 넓히지 않습니다");
+  await expect(page.getByTestId("instrument-info")).toContainText("엔비디아");
+  // 지원 종목은 서버 목록 그대로이고, 연구 판정 문구(평가·기준 통과)는 서비스 화면에 두지 않는다.
+  await expect(page.getByTestId("instrument-info")).toContainText(`현재 지원 종목은 ${list.tickers.map((t) => t.ticker).join(", ")}입니다`);
+  await expect(page.getByTestId("instrument-info")).not.toContainText("기준을 통과");
   await expect(page.getByTestId("instrument-info")).toContainText(`${nh.date_start} ~ ${nh.date_end}`);
   expect(errors).toEqual([]);
 });

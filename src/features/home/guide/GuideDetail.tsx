@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { percent, tone } from "../../../lib/format";
+import { DEFAULT_TICKER, searchExample } from "../../../lib/tickers";
 import { useTickers } from "../../ticker/useTickers";
 import { AfterWindowDiagram } from "../shared/AfterWindowDiagram";
 import { analysisExample as ex } from "../shared/analysisExample";
@@ -67,18 +68,20 @@ const GuideDetail = () => {
   const tickers = useTickers();
   const { methods, failed } = useServerInfo();
   const rows = tickerRows(tickers.list);
+  // 예시 종목도 서버 목록에서 고른다(활성 종목을 줄인 구성에서 목록 밖 종목을 예로 들지 않음).
+  const exampleTicker = rows.find((t) => t.ticker !== DEFAULT_TICKER)?.ticker ?? DEFAULT_TICKER;
   const methodList = methods ? Object.entries(methods.methods) : FALLBACK_METHODS;
   const detail: Record<string, Omit<InfoType, "id" | "stepNumber" | "aliases">> = {
     ticker: {
       title: "종목을 고르세요",
       description: (
         <>
-          <p>‘시장 분석’ 머리글의 검색창에 티커나 이름(예: QQQ, 나스닥 100)을 입력해 지원 종목을 고릅니다. 과거 사례는 고른 종목의 과거에서만 찾습니다.</p>
+          <p>‘시장 분석’ 머리글의 검색창에 티커나 이름(예: {searchExample(tickers.list)})을 입력해 지원 종목을 고릅니다. 과거 사례는 고른 종목의 과거에서만 찾습니다.</p>
           <Ops
             items={[
               "↑↓로 이동, Enter로 선택, Esc로 닫기",
               <>
-                주소로 바로 열기: <code>/service?ticker=QQQ</code> (지원하지 않는 종목은 SPY로 열고 안내)
+                주소로 바로 열기: <code>/service?ticker={exampleTicker}</code> (지원하지 않는 종목은 SPY로 열고 안내)
               </>,
             ]}
           />

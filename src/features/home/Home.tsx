@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { methodLabel } from "../analysis/methods";
+import { useTickers } from "../ticker/useTickers";
 import HomeAside from "./landing/HomeAside";
 import MarketOverview from "./landing/MarketOverview";
 import TickerChoices from "./landing/TickerChoices";
@@ -8,16 +9,18 @@ import { serviceHref, useLatestAnalysis } from "./shared/useLatestAnalysis";
 
 /**
  * 홈: 연결된 AI 서버의 최신 정상 분석 결과를 보여 주는 포털 화면(메인 + 오른쪽 보조 영역).
- * 최신 분석은 기본 종목 SPY다(지원 종목 SPY·QQQ·NVDA, 나머지는 '종목별 분석'에서 분석 화면으로 연다).
+ * 최신 분석은 기본 종목 SPY다. 지원 종목(서버 목록)의 나머지는 '종목별 분석'에서 분석 화면으로 연다.
+ * 지원 종목 목록은 한 번 받아(머리글 검색창과 같은 캐시) 상단 요약·종목 카드·오른쪽 개요가 함께 쓴다.
  */
 export default function Home() {
   const latest = useLatestAnalysis();
+  const tickers = useTickers();
   const { result, health, methods } = latest;
   const href = serviceHref(result?.query.date, result?.method);
   return (
     <div className="portal-grid">
       <div className="portal-main">
-        <MarketOverview latest={latest} href={href} />
+        <MarketOverview latest={latest} href={href} tickers={tickers} />
         <section className="portal-section" aria-labelledby="cases-title" aria-busy={latest.status === "loading"}>
           <div className="portal-section-head">
             <h2 id="cases-title">
@@ -54,9 +57,9 @@ export default function Home() {
             {result && " 분석 화면과 같은 서버 결과이며, 상세 분석에서 사례별 근거를 볼 수 있습니다."}
           </p>
         </section>
-        <TickerChoices />
+        <TickerChoices tickers={tickers} />
       </div>
-      <HomeAside health={health} methods={methods} result={result} failed={latest.status === "error" && !health} />
+      <HomeAside health={health} methods={methods} result={result} failed={latest.status === "error" && !health} tickers={tickers} />
     </div>
   );
 }

@@ -4,17 +4,18 @@ import { useSecondsLeft } from "../../../lib/useSecondsLeft";
 import { DataQualityNotice } from "../../analysis/DataQualityNotice";
 import { featureObsDate, observationNote } from "../../analysis/dataQuality";
 import { PathChart } from "../shared/PathChart";
+import type { TickersState } from "../../ticker/useTickers";
 import { tickerNames } from "../shared/supportedTickers";
 import type { LatestAnalysis } from "../shared/useLatestAnalysis";
 
-type Props = { latest: LatestAnalysis & { retry: () => void }; href: string };
+type Props = { latest: LatestAnalysis & { retry: () => void }; href: string; tickers: TickersState };
 
 /**
  * 홈 메인 영역: 연결된 AI 서버의 최신 정상 분석 결과(분석 화면과 같은 결과)로 현재 구간과 과거 1위 구간을 비교한다.
- * 홈의 분석 종목은 기본 종목 SPY다(지원 종목 SPY·QQQ·NVDA 중 나머지는 아래 '종목별 분석'에서 분석 화면으로 연다).
+ * 홈의 분석 종목은 기본 종목 SPY다(지원 종목은 서버 목록, 나머지는 아래 '종목별 분석'에서 분석 화면으로 연다).
  * 가격·실시간 시세는 없다. 현재 구간의 이후 20거래일은 아직 관측되지 않았으면 '관측 중'으로 두고 추정값과 섞지 않는다.
  */
-export default function MarketOverview({ latest, href }: Props) {
+export default function MarketOverview({ latest, href, tickers }: Props) {
   const { status, health, result } = latest;
   const wait = useSecondsLeft(status === "error" ? latest.retryUntil : null);
   const top = result?.cases[0] ?? null;
@@ -38,7 +39,7 @@ export default function MarketOverview({ latest, href }: Props) {
           분석 대상 <b>SPY</b> 미국 ETF <span className="portal-tag">홈 기본</span>
         </li>
         <li data-testid="home-supported">
-          지원 종목 <b>{tickerNames()}</b>
+          지원 종목 <b>{tickers.list ? tickerNames(tickers.list) : tickers.status === "error" ? "SPY (목록 확인 불가)" : "확인 중"}</b>
         </li>
         <li data-testid="home-analysis-date">
           최신 분석 <span className="portal-tag live">서버</span>{" "}

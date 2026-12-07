@@ -1,15 +1,18 @@
 import { useLayoutEffect } from "react";
 import { useTickers } from "../../ticker/useTickers";
 import { useServerInfo } from "../shared/useServerInfo";
+import AfterFlow from "./AfterFlow";
+import AiStructure from "./AiStructure";
 import DataPipeline from "./DataPipeline";
 import MethodIntro from "./MethodIntro";
 import { METHOD_SECTIONS } from "./methodSections";
-import MultiTicker from "./MultiTicker";
-import ResearchResult from "./ResearchResult";
 import RiskModel from "./RiskModel";
 import SearchMethods from "./SearchMethods";
 
-/** 분석 방법: 1~5절(데이터 → 유사 시장 검색 → 공통 CNN 다중 종목 → 위험·이후 20거래일 → 연구 결과와 한계). 세부 수치는 각 절의 접힌 영역. */
+/**
+ * 분석 방법: 서비스가 제공하는 분석의 원리만 1~5절로 설명한다(데이터 → 유사 시장 분석 → AI 분석 구조 → 위험 분석 → 이후 흐름).
+ * 연구 결과·판정·실험 수치는 화면에 두지 않는다(연구 보고서에 있음). 지원 종목은 서버 목록을 따른다.
+ */
 export default function Method() {
   const { methods } = useServerInfo();
   const tickers = useTickers();
@@ -40,9 +43,9 @@ export default function Method() {
         <div className="portal-main">
           <DataPipeline />
           <SearchMethods />
-          <MultiTicker list={tickers.list} status={tickers.status} />
-          <RiskModel />
-          <ResearchResult />
+          <AiStructure list={tickers.list} status={tickers.status} />
+          <RiskModel list={tickers.list} />
+          <AfterFlow />
         </div>
         <MethodIntro methods={methods} list={tickers.list} />
       </div>

@@ -1,5 +1,5 @@
 /**
- * 분석 종목(Phase 15: 공통 CNN 기반 다중 종목, Phase 16: 사전 등록 평가를 통과한 개별 주식 NVDA 추가).
+ * 분석 종목(공통 CNN 기반 다중 종목: SPY·QQQ·NVDA).
  *
  * - 지원 여부·분석 가능 기간·상태는 서버의 종목 목록(/api/v1/analysis/tickers)이 정한다. 프론트는 목록 밖 종목을 분석 가능한 것처럼 보여 주지 않는다.
  * - 여기의 INSTRUMENTS는 화면 설명 문구(짧은 이름·기초지수·소개)만 담는다. 지원 목록이 아니다.
@@ -79,8 +79,7 @@ const INSTRUMENTS: Record<string, InstrumentCopy> = {
     kind: "미국 개별 주식",
     underlying: "해당 없음(개별 주식)",
     fullName: "NVIDIA Corporation",
-    description:
-      "NVDA는 나스닥에 상장된 반도체 기업 엔비디아의 보통주입니다. 개별 주식 4개를 같은 기준으로 평가해 유일하게 기준을 통과한 종목이며, 이 결과를 다른 개별 주식으로 넓히지 않습니다.",
+    description: "NVDA는 나스닥에 상장된 반도체 기업 엔비디아의 보통주입니다.",
   },
 };
 
@@ -111,6 +110,18 @@ export function instrument(ticker: string, info?: TickerInfo | null): Instrument
     currency: info?.currency ?? "USD",
     harxVol: info?.harx_vol_index?.label ?? known[ticker]?.harxVol ?? null,
   };
+}
+
+/**
+ * 검색 예시 문구(예: "QQQ, 나스닥 100"): 서버 목록에서 기본 종목이 아닌 첫 종목(없으면 기본 종목)의 티커와 한글 별칭.
+ * 활성 종목이 줄어든 구성(HISTOCK_TICKERS)에서도 목록에 없는 종목을 예로 들지 않는다.
+ */
+export function searchExample(list: TickerList | null): string {
+  const tickers = list?.tickers ?? [];
+  const pick = tickers.find((t) => t.ticker !== (list?.default ?? DEFAULT_TICKER)) ?? tickers[0];
+  if (!pick) return DEFAULT_TICKER;
+  const ko = pick.aliases.find((a) => /[가-힣]/.test(a)) ?? pick.name_ko;
+  return ko ? `${pick.ticker}, ${ko}` : pick.ticker;
 }
 
 /** 검색어 비교용: 소문자, 공백·하이픈·마침표·앰퍼샌드 제거("S&P 500" = "sp500", "나스닥 100" = "나스닥100"). */

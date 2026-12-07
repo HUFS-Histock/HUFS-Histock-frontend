@@ -1,8 +1,14 @@
 import type { Health } from "../../lib/api";
 import type { Instrument } from "../../lib/tickers";
+import { tickerNames } from "../home/shared/supportedTickers";
+import { useTickers } from "../ticker/useTickers";
 
-/** 종목정보 탭: 종목 소개와 이 종목의 분석 구성(공통 CNN, 같은 종목 안 검색, 종목별 위험 추정). */
+/**
+ * 종목정보 탭: 종목 소개와 이 종목의 분석 구성(공통 CNN, 같은 종목 안 검색, 종목별 위험 추정).
+ * 지원 종목은 머리글 검색창과 같은 서버 목록 캐시를 쓴다(추가 요청 없음).
+ */
 export function InfoPage({ instrument: t, health }: { instrument: Instrument; health: Health | null }) {
+  const { list } = useTickers();
   return (
     <div className="text-page" data-testid="instrument-info">
       <h2>{t.fullName}</h2>
@@ -16,7 +22,7 @@ export function InfoPage({ instrument: t, health }: { instrument: Instrument; he
         입력으로 씁니다.
         {health?.status === "ok" && ` 분석 가능 기간은 ${health.date_start} ~ ${health.date_end}입니다.`}
       </p>
-      <p>현재 지원 종목은 SPY, QQQ, NVDA입니다. 개별 주식은 같은 기준으로 평가한 4개 중 기준을 모두 통과한 NVDA만 지원합니다.</p>
+      {list && <p>현재 지원 종목은 {tickerNames(list, ", ")}입니다. 목록에 없는 종목과 미국 외 시장은 지원하지 않습니다.</p>}
     </div>
   );
 }

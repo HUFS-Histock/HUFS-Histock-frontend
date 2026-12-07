@@ -1,11 +1,11 @@
 import type { Methods } from "../../../lib/api";
 import type { TickerList } from "../../../lib/tickers";
 import { analysisExample as ex } from "../shared/analysisExample";
-import { tickerRows } from "../shared/supportedTickers";
+import { harxGroups, tickerRows } from "../shared/supportedTickers";
 
 const LABELS: Record<string, string> = { hybrid: "하이브리드", e7_cnn: "CNN 패턴", summary: "통계 요약" };
 
-/** 분석 방법 오른쪽 영역: 분석 기준(지원 종목·공통 모델 포함)과 서버가 알려 준 분석 방식. 한계는 본문 5절에 둔다. */
+/** 분석 방법 오른쪽 영역: 분석 기준(지원 종목은 서버 목록)과 서버가 알려 준 분석 방식. */
 export default function MethodIntro({ methods, list }: { methods: Methods | null; list: TickerList | null }) {
   const rows = tickerRows(list);
   return (
@@ -15,7 +15,7 @@ export default function MethodIntro({ methods, list }: { methods: Methods | null
         <dl className="portal-facts">
           <dd>
             <span>지원 종목</span>
-            <b>{rows.map((t) => t.ticker).join(" · ")}</b>
+            <b data-testid="method-aside-tickers">{rows.map((t) => t.ticker).join(" · ")}</b>
           </dd>
           <dd>
             <span>공통 모델</span>
@@ -35,7 +35,7 @@ export default function MethodIntro({ methods, list }: { methods: Methods | null
           </dd>
           <dd>
             <span>위험 추정</span>
-            <b>HAR-X · {rows.map((t) => `${t.ticker} ${t.harx}`).join(", ")}</b>
+            <b>HAR-X · {harxGroups(rows)}</b>
           </dd>
         </dl>
       </section>

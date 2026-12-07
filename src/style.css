@@ -2585,12 +2585,8 @@
     overflow-wrap: anywhere;
   }
   .guide-table,
-  .wrap-table,
-  .research-table {
+  .wrap-table {
     white-space: normal;
-  }
-  .research-table tbody th {
-    min-width: 150px;
   }
   .portal-indicators h4 {
     margin: 0 0 8px;
@@ -2925,110 +2921,6 @@
     font-size: 11px;
   }
   /* 19-8 연구 결과: 요약 카드, 연구 기간 막대, 접힌 세부 수치와 숲 그림 */
-  .research-cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin: 0 0 16px;
-  }
-  .research-cards > div {
-    min-width: 0;
-    padding: 14px 16px;
-    border-radius: 12px;
-    background: #f5f6f8;
-  }
-  .research-cards dt {
-    color: var(--muted);
-    font-size: 11px;
-  }
-  .research-cards dd {
-    display: grid;
-    gap: 6px;
-    margin: 2px 0 0;
-  }
-  .research-cards dd b {
-    color: #191c21;
-    font-size: 16px;
-  }
-  .research-cards dd span {
-    color: #4e5562;
-    font-size: 12px;
-    line-height: 1.6;
-  }
-  .research-timeline {
-    margin: 0 0 16px;
-  }
-  .research-timeline figcaption {
-    margin-bottom: 8px;
-    color: #191c21;
-    font-size: 13px;
-    font-weight: 700;
-  }
-  .research-timeline ol {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .research-timeline li {
-    display: grid;
-    grid-template-columns: 40% minmax(0, 1fr);
-    column-gap: 12px;
-    align-items: center;
-  }
-  .rt-label {
-    min-width: 0;
-    color: #4e5562;
-    font-size: 11px;
-    line-height: 1.5;
-  }
-  .rt-label b {
-    color: #191c21;
-    font-size: 12px;
-  }
-  .rt-track {
-    position: relative;
-    height: 10px;
-    border-radius: 5px;
-    background: #f0f2f5;
-  }
-  .rt-track i {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    border-radius: 5px;
-    background: #c4c9d1;
-  }
-  .research-timeline li[data-kind="train"] .rt-track i {
-    background: #7d8592;
-  }
-  .research-timeline li[data-kind="select"] .rt-track i {
-    background: #64b98a;
-  }
-  .research-timeline li[data-kind="eval"] .rt-track i {
-    background: #008c46;
-  }
-  .rt-axis {
-    position: relative;
-    height: 16px;
-    margin: 4px 0 0 calc(40% + 12px);
-    color: var(--muted);
-    font-size: 10px;
-  }
-  .rt-axis span {
-    position: absolute;
-    top: 0;
-    transform: translateX(-50%);
-  }
-  .rt-axis span:first-child {
-    transform: none;
-  }
-  .research-note {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 11px;
-  }
   details.research-details {
     margin-top: 16px;
     padding-top: 10px;
@@ -3044,114 +2936,6 @@
   }
   .research-body .method-bullets {
     margin-top: 4px;
-  }
-  .research-best {
-    color: #008c46;
-    font-weight: 700;
-  }
-  .forest {
-    --fl: 110px;
-    --fv: 150px;
-    --fg: 10px;
-    margin: 0;
-  }
-  .forest figcaption {
-    margin-bottom: 6px;
-    color: #4e5562;
-    font-size: 12px;
-  }
-  .forest-plot {
-    position: relative;
-    padding-top: 18px;
-  }
-  .forest-plot ul {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .forest-plot li {
-    display: grid;
-    grid-template-columns: var(--fl) minmax(0, 1fr) var(--fv);
-    column-gap: var(--fg);
-    align-items: center;
-    min-height: 32px;
-    color: #7d8592;
-    font-size: 11px;
-  }
-  .forest-plot li[data-pre="true"] {
-    color: #191c21;
-    font-weight: 700;
-  }
-  .forest-plot li[data-pass="false"] .forest-value {
-    color: #795b20;
-  }
-  .forest-track {
-    position: relative;
-    height: 20px;
-  }
-  .forest-ci {
-    position: absolute;
-    top: 5px;
-    left: var(--lo);
-    width: calc(var(--hi) - var(--lo));
-    height: 10px;
-    border-right: 2px solid currentColor;
-    border-left: 2px solid currentColor;
-    background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
-  }
-  .forest-dot {
-    position: absolute;
-    top: 50%;
-    left: var(--mid);
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: currentColor;
-    box-shadow: 0 0 0 2px #fff;
-    transform: translate(-50%, -50%);
-  }
-  .forest-guides {
-    position: absolute;
-    top: 0;
-    bottom: 18px;
-    left: calc(var(--fl) + var(--fg));
-    right: calc(var(--fv) + var(--fg));
-    pointer-events: none;
-  }
-  .forest-guides i {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-  }
-  .forest-zero {
-    border-left: 1px dashed #9aa1ab;
-  }
-  .forest-margin {
-    border-left: 2px solid #191c21;
-  }
-  .forest-margin::after {
-    content: "허용 한계";
-    position: absolute;
-    top: 0;
-    right: 4px;
-    color: #191c21;
-    font-size: 10px;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .forest-axis {
-    position: relative;
-    height: 18px;
-    margin: 0 calc(var(--fv) + var(--fg)) 0 calc(var(--fl) + var(--fg));
-    border-top: 1px solid #dfe4ea;
-    color: var(--muted);
-    font-size: 10px;
-  }
-  .forest-axis span {
-    position: absolute;
-    top: 2px;
-    transform: translateX(-50%);
   }
   /* 19-7·가이드 8단계 구간 모식도, 가이드 4단계 조회 기간 모식도(설명용, 실제 값 없음) */
   .aw-diagram,
@@ -3286,11 +3070,6 @@
     border-radius: 2px;
     vertical-align: -1px;
   }
-  @media (max-width: 900px) {
-    .research-cards {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
   @media (max-width: 760px) {
     .cnn-arch {
       grid-template-columns: minmax(0, 1fr);
@@ -3345,18 +3124,6 @@
     .mt-arrow[data-dir]::before,
     .mt-arrow[data-dir]::after {
       content: none;
-    }
-    .research-timeline li {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: 4px;
-    }
-    .rt-axis {
-      margin-left: 0;
-    }
-    .forest {
-      --fl: 52px;
-      --fv: 84px;
-      --fg: 6px;
     }
     .aw-row,
     .range-diagram li {

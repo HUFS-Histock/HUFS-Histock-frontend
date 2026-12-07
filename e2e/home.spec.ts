@@ -107,56 +107,77 @@ test("each guide menu link scrolls to its own step", async ({ page }) => {
   }
 });
 
-test("home names the supported tickers, keeps SPY as the home analysis and opens QQQ and NVDA in the service", async ({ page }) => {
+test("home names the server's supported tickers, keeps SPY as the home analysis and opens each ticker in the service", async ({ page, request }) => {
+  const list = (await (await request.get("/api/v1/analysis/tickers")).json()) as { tickers: { ticker: string; harx_vol_index: { label: string } }[] };
+  const symbols = list.tickers.map((t) => t.ticker);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /SPY 20거래일 흐름/ })).toBeVisible();
-  await expect(page.getByTestId("home-supported")).toContainText("SPY · QQQ · NVDA");
+  // 지원 종목은 서버 목록 그대로(정적 목록 없음). 홈 분석은 기본 종목 SPY다.
+  await expect(page.getByTestId("home-supported")).toHaveText(`지원 종목 ${symbols.join(" · ")}`);
   const tickers = page.getByTestId("home-tickers");
-  await expect(tickers).toContainText("SPY");
-  await expect(tickers).toContainText("QQQ");
-  await expect(tickers).toContainText("NVDA");
-  await expect(tickers).toContainText("VXN");
-  await expect(tickers.locator("li[data-ticker]")).toHaveCount(3);
-  await expect(tickers).toContainText("개별 주식은 사전 등록 평가를 모두 통과한 NVDA만 지원합니다");
+  await expect(tickers.locator("li[data-ticker]")).toHaveCount(symbols.length);
+  for (const [i, t] of list.tickers.entries()) {
+    await expect(tickers.locator("li[data-ticker]").nth(i)).toHaveAttribute("data-ticker", t.ticker);
+    await expect(tickers.locator(`li[data-ticker="${t.ticker}"]`)).toContainText(`HAR-X · ${t.harx_vol_index.label} 입력`);
+  }
+  await expect(tickers.locator('li[data-ticker="SPY"]')).toContainText("홈 기본");
+  await expect(page.getByTestId("home-aside-tickers").getByRole("link")).toHaveText(symbols);
+  // 연구 판정 문구는 홈에 두지 않는다.
+  for (const word of ["사전 등록", "채택", "Phase"]) await expect(page.locator("body"), word).not.toContainText(word);
   // 홈의 표는 최신 분석의 유사 사례 표 하나다(종목 카드는 표가 아님).
   await expect(page.locator(".portal-table")).toHaveCount(1);
-  await expect(page.locator(".portal-footer")).toContainText("SPY·QQQ·NVDA 20거래일 유사 국면 분석");
+  await expect(page.locator(".portal-footer")).toContainText("HISTOCK · 20거래일 유사 국면 분석");
   await expect(page.getByTestId("home-open-spy")).toHaveAttribute("href", "/service");
-  await expect(page.getByTestId("home-open-qqq")).toHaveAttribute("href", "/service?ticker=QQQ");
-  await expect(page.getByTestId("home-open-nvda")).toHaveAttribute("href", "/service?ticker=NVDA");
-  await page.getByTestId("home-open-qqq").click();
-  await expect(page).toHaveURL("/service?ticker=QQQ");
+  for (const t of symbols.filter((s) => s !== "SPY"))
+    await expect(page.getByTestId(`home-open-${t.toLowerCase()}`)).toHaveAttribute("href", `/service?ticker=${t}`);
+  const other = symbols.find((s) => s !== "SPY");
+  if (other) {
+    await page.getByTestId(`home-open-${other.toLowerCase()}`).click();
+    await expect(page).toHaveURL(`/service?ticker=${other}`);
+  }
 });
 
-// Phase 15-G: 분석 방법을 5개 절로 합쳤다. 핵심 사실(아래 목록)은 줄여도 남아 있어야 하고, 세부 구조·수치는 접힌 영역에 있다.
-test("method page explains sections 1 to 5, keeps the key facts, the multi-ticker flow and the details in collapsibles", async ({ page }) => {
+// Phase 17: 분석 방법은 서비스가 제공하는 분석 원리만 5개 절로 설명한다. 연구 결과·판정·실험 수치는 서비스 화면에서 뺐다(연구 보고서에 있음).
+test("method page explains the five service sections, keeps the facts needed to read the indicators and shows no research results", async ({ page, request }) => {
+  const list = (await (await request.get("/api/v1/analysis/tickers")).json()) as { tickers: { ticker: string }[] };
+  const symbols = list.tickers.map((t) => t.ticker);
   await page.goto("/method");
   await expect(page.locator("#main h1")).toHaveText("분석 방법");
   const nav = page.getByTestId("method-nav").locator('a[href^="#"]');
   await expect(nav).toHaveCount(5);
-  const titles = ["데이터와 시장 특징", "유사 시장 검색", "공통 CNN 기반 다중 종목 구조", "위험 추정과 이후 20거래일", "연구 결과와 한계"];
+  const titles = ["데이터 수집 및 전처리", "유사 시장 분석", "AI 분석 구조", "위험 분석", "과거 유사 시장 이후 흐름"];
   for (const [i, title] of titles.entries()) {
     const section = page.getByTestId(`method-sec-${i + 1}`);
     await expect(section.getByRole("heading", { level: 2 })).toContainText(title);
     await expect(section.getByRole("heading", { level: 2 })).toContainText(String(i + 1).padStart(2, "0"));
+    await expect(nav.nth(i)).toContainText(title);
   }
   const main = page.locator("#main .portal-main");
   for (const fact of [
+    "그날 장 마감 때 알 수 있었던 값",
     "CNN은 미래 주가나 수익률을 출력하지 않습니다",
     "B2 25% + CNN 75%",
-    "SPY는 VIX, QQQ·NVDA는",
+    "유사도(−1~1)는 닮은 정도이며 확률이 아닙니다",
+    "CNN 한 벌을 모든 지원 종목이 함께 씁니다",
+    "2021년까지의 데이터로 학습한 고정 모델",
+    "급락 = 이후 20거래일 최대낙폭 5% 이상",
+    "미래 예측값이나 통계적 신뢰구간이 아닙니다",
     "실제 관측값",
-    "서비스 데이터 기간이며 모델 평가 기간(5절)과 다릅니다",
-    "누수 없이 평가할 수 있는 구간은 2022년 이후뿐",
+    "미래 수익률을 보장하지 않습니다",
   ])
     await expect(main, fact).toContainText(fact);
+  // 내부 개발 단계·연구 판정·실험 수치는 서비스 화면에 없다.
+  for (const word of ["Phase", "연구 결과", "채택", "사전 등록", "비열등", "부트스트랩", "AAPL", "MSFT", "TSLA", "우월", "선택 편향", "수업"])
+    await expect(page.locator("#main"), word).not.toContainText(word);
+  await expect(page.getByTestId("phase14-summary")).toHaveCount(0);
+  await expect(page.getByTestId("phase16-table")).toHaveCount(0);
   // 목차 링크는 같은 페이지의 절로 옮긴다.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await nav.nth(2).click();
   await expect(page).toHaveURL("/method#method-multi");
   await expect(page.getByTestId("method-sec-3").getByRole("heading", { level: 2 })).toBeInViewport();
 
-  // 다중 종목 흐름도: 7단계, 공통(CNN)과 종목별 단계를 구분한다.
+  // AI 분석 구조: 7단계 흐름도(공통 CNN과 종목별 단계 구분), 지원 종목 표는 서버 목록.
   const flow = page.getByTestId("multi-ticker-flow");
   const steps = flow.getByTestId("flow-step");
   await expect(steps).toHaveCount(7);
@@ -165,49 +186,26 @@ test("method page explains sections 1 to 5, keeps the key facts, the multi-ticke
   await expect(steps.nth(3)).toHaveAttribute("data-scope", "shared");
   await expect(steps.nth(4)).toHaveAttribute("data-scope", "ticker");
   await expect(page.getByTestId("shared-vs-ticker")).toContainText("CNN 가중치");
-  await expect(page.getByTestId("method-sec-3")).toContainText("모든 조건을 통과한 NVDA만 지원합니다");
-  await expect(page.getByTestId("method-sec-3")).toContainText("그 밖의 개별 주식과 미국 외 시장은");
+  await expect(page.getByTestId("method-tickers").locator("tbody th")).toHaveText(symbols);
+  await expect(page.getByTestId("method-aside-tickers")).toHaveText(symbols.join(" · "));
 
-  // CNN 구조·학습·λ 배경은 접힌 영역에서 키보드로 연다.
-  const search = page.getByTestId("search-details");
-  await expect(search).not.toHaveAttribute("open", "");
+  // CNN 구조는 접힌 영역에서 키보드로 연다.
+  const cnn = page.getByTestId("cnn-details");
+  await expect(cnn).not.toHaveAttribute("open", "");
   await expect(page.getByTestId("cnn-architecture")).toBeHidden();
-  await search.locator("summary").focus();
+  await cnn.locator("summary").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("cnn-architecture")).toBeVisible();
   await expect(page.getByTestId("cnn-architecture")).toContainText("64차원");
-
-  // Phase 14: 요약·한계는 보이고, 세부 수치는 접힌 영역 안에 있다.
-  await expect(page.getByTestId("phase14-summary")).toContainText("입증되지 않음");
-  await expect(page.getByTestId("phase14-summary")).toContainText("경계선");
-  await expect(page.getByTestId("phase14-limits")).toContainText("VIX 15 미만");
-  // Phase 16: 개별 주식 4개 판정 표는 펼쳐 두고, 채택(NVDA)만 지원이라고 적는다.
-  const p16 = page.getByTestId("phase16-table");
-  await expect(p16).toBeVisible();
-  await expect(p16.locator("tbody tr")).toHaveCount(4);
-  await expect(p16.locator('tr[data-verdict="채택"]')).toHaveCount(1);
-  await expect(p16.locator('tr[data-verdict="채택"]')).toContainText("NVDA");
-  await expect(p16.locator('tr[data-verdict="채택"]')).toContainText("채택 · 지원");
-  for (const t of ["MSFT", "TSLA", "AAPL"]) await expect(p16.locator("tr", { hasText: t })).toContainText("미지원");
-  await expect(p16.locator("tr", { hasText: "AAPL" })).toContainText("보류");
-  await expect(page.getByTestId("phase16-summary")).toContainText("개별 주식 일반으로 넓히지 않습니다");
-  const details = page.getByTestId("phase14-details");
-  await expect(details).not.toHaveAttribute("open", "");
-  const table = details.getByTestId("phase14-table");
-  await expect(table).toBeHidden();
-  await details.locator("summary").click();
-  await expect(table).toBeVisible();
-  await expect(table).toContainText("−0.0237");
-  await expect(table).toContainText("[−0.0542, +0.0086]");
-  const forest = details.getByTestId("phase14-forest");
-  for (const block of ["10일", "20일 · 사전 등록", "40일", "60일"]) await expect(forest).toContainText(block);
-  await expect(forest.locator("li[data-pass=false]")).toHaveCount(2);
-  await expect(details.getByTestId("phase14-regimes")).toContainText("0.1770 · 최저");
+  // 위험 분석: 급락 기준과 수익률 범위의 뜻.
+  await expect(page.getByTestId("method-risk-crash")).toContainText("이후 20거래일 최대낙폭 5% 이상");
+  await expect(page.getByTestId("method-risk-vol")).toContainText("HAR-X");
+  await expect(page.getByTestId("method-sec-5").getByTestId("after-window-diagram")).toContainText("실제 데이터가 아닙니다");
 });
 
 test("earlier method anchors still open the section that now holds the same content", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [old, n] of [["method-b2", 2], ["method-cnn", 2], ["method-hybrid", 2], ["method-after", 4], ["method-validity", 5]] as const) {
+  for (const [old, n] of [["method-b2", 2], ["method-hybrid", 2], ["method-cnn", 3], ["method-research", 3], ["method-after", 5], ["method-validity", 1]] as const) {
     await page.goto("/");
     await page.goto(`/method#${old}`);
     await expect(page.getByTestId(`method-sec-${n}`).getByRole("heading", { level: 2 }), `#${old}`).toBeInViewport();
@@ -224,7 +222,8 @@ test("guide has five steps, explains the 20-day window against chart ranges and 
   await expect(page.locator("section#indicators")).toContainText("실제 응답 예시");
   await expect(page.locator("section#compare").getByTestId("after-window-diagram")).toContainText("실제 데이터가 아닙니다");
   await expect(page.locator("section#compare")).toContainText("예측이나 신뢰구간이 아닙니다");
-  await expect(page.getByTestId("guide-tickers")).toContainText("QQQ");
+  const list = (await (await page.request.get("/api/v1/analysis/tickers")).json()) as { tickers: { ticker: string }[] };
+  await expect(page.getByTestId("guide-tickers").locator("tbody th")).toHaveText(list.tickers.map((t) => t.ticker));
   await expect(page.getByTestId("guide-methods")).not.toBeEmpty();
   await expect(page.getByTestId("guide-notices")).toContainText("최신 데이터 갱신 보류");
   // 기술적인 모델 설명은 가이드에 두지 않는다(분석 방법에서 확인).

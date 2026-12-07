@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import type { Analysis, Health, Methods } from "../../../lib/api";
-import { tickerHref } from "../shared/supportedTickers";
+import type { TickersState } from "../../ticker/useTickers";
+import { harxGroups, tickerRows } from "../shared/supportedTickers";
 
-type Props = { health: Health | null; methods: Methods | null; result: Analysis | null; failed: boolean };
+type Props = { health: Health | null; methods: Methods | null; result: Analysis | null; failed: boolean; tickers: TickersState };
 
 /**
  * 이용 가이드 바로가기(가이드 5단계 중 자주 찾는 4단계, 번호는 이 목록의 순서).
@@ -16,10 +17,12 @@ const GUIDE = [
 ] as const;
 
 /** 홈 오른쪽 보조 영역: 실제 HISTOCK 분석 조건과 안내만 둔다(가짜 뉴스·지수·관심 종목 없음). */
-export default function HomeAside({ health, methods, result, failed }: Props) {
+export default function HomeAside({ health, methods, result, failed, tickers }: Props) {
   // 방식 설명·사례 수는 서버 값만 쓴다(λ 등 설정이 바뀌어도 화면이 따라간다).
   const waiting = failed ? "확인할 수 없음" : "확인 중";
   const methodText = methods ? methods.methods[methods.default] ?? methods.default : waiting;
+  // 지원 종목·HAR-X 입력 지수는 서버 목록을 따른다(목록 전에는 기본 종목만).
+  const rows = tickerRows(tickers.list);
   return (
     <aside className="portal-aside" aria-label="분석 안내">
       <section aria-labelledby="aside-facts">
@@ -31,8 +34,13 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
           </dd>
           <dd>
             <span>지원 종목</span>
-            <b>
-              <Link to={tickerHref("SPY")}>SPY</Link> · <Link to={tickerHref("QQQ")}>QQQ</Link> · <Link to={tickerHref("NVDA")}>NVDA</Link>
+            <b data-testid="home-aside-tickers">
+              {rows.map((t, i) => (
+                <span key={t.ticker}>
+                  {i > 0 && " · "}
+                  <Link to={t.href}>{t.ticker}</Link>
+                </span>
+              ))}
             </b>
           </dd>
           <dd>
@@ -95,7 +103,7 @@ export default function HomeAside({ health, methods, result, failed }: Props) {
             <b>이후 20거래일</b> 과거 사례가 기준일 뒤 실제로 어떻게 움직였는지 비교합니다. 현재의 이후 구간은 관측 전이면 비워 둡니다.
           </li>
           <li>
-            <b>위험 지표</b> 종목별 HAR-X 변동성 추정(SPY는 VIX, QQQ·NVDA는 VXN 입력)과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
+            <b>위험 지표</b> 종목별 HAR-X 변동성 추정({harxGroups(rows)} 입력)과, HAR-X·유사 사례를 결합한 급락 확률을 보여 줍니다.
           </li>
           <li>
             <b>데이터 신뢰성</b> 새 데이터는 검증을 통과해야 반영되고, 실패하면 갱신을 보류한 채 마지막 정상 데이터로 분석합니다.
