@@ -1,15 +1,25 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 import type { Page, Route } from "@playwright/test";
+import { alignSearchPaths, weekdaysAfter } from "./support/alignPaths";
+import { saveShot } from "./support/artifacts";
 
 /**
  * 시세 API(`/api/v1/prices`) 연동 E2E.
  * 시세 응답은 모두 이 파일이 만드는 합성 데이터이며 실제 시장 데이터가 아니다(제공자 이름에 그렇게 표시한다).
- * AI 분석은 실행 중인 백엔드·AI 서버의 실제 응답을 쓴다.
+ * AI 분석은 실행 중인 백엔드·AI 서버의 실제 응답을 쓴다. 단 routePrices를 쓰는 테스트는 분석 응답의 상대 흐름(path)만
+ * 합성 시세와 맞춘다(alignSearchPaths) — 화면은 시세와 분석 데이터의 수익률이 다르면 일봉을 숨기기 때문이다.
  */
 const SYNTHETIC = "합성 테스트 시세(실제 아님)";
-/** 합성 제공자의 마지막 거래일: AI 데이터 최신일(2026-11-02)보다 늦게 두어 두 날짜를 구분하는지 본다. */
-const PRICE_DATA_DATE = "2026-11-27";
 const DAY = 86400000;
+/**
+ * 합성 제공자의 마지막 거래일: 실행 중인 AI 데이터 최신일(health.date_end)보다 늦게 두어 두 날짜를 구분하는지 본다.
+ * AI 데이터가 갱신돼도 같은 관계가 유지되도록 테스트마다 health에서 계산한다(날짜 고정 제거).
+ */
+let PRICE_DATA_DATE = "";
+test.beforeEach(async ({ request }) => {
+  const health = await (await request.get("/api/v1/analysis/health")).json();
+  PRICE_DATA_DATE = new Date(Date.parse(health.date_end) + 25 * DAY).toISOString().slice(0, 10);
+});
 
 type Candle = { date: string; open: number; high: number; low: number; close: number; volume: number };
 
@@ -51,8 +61,13 @@ type Options = {
   /** null이면 합성 성공 응답. */
   reply?: (end: string, lookback: number) => Reply;
   extra?: Record<string, unknown>;
+  /** false면 분석 응답의 path를 합성 시세와 맞추지 않는다(불일치 처리 검증용). */
+  align?: boolean;
 };
+/** endDate로 끝나는 합성 종가 20개(분석 응답의 path를 맞출 때 쓴다). */
+const syntheticCloses = (end: string) => syntheticCandles(end, 19).map((c) => c.close);
 async function routePrices(page: Page, options: Options = {}) {
+  if (options.align !== false) await alignSearchPaths(page, syntheticCloses, (d) => syntheticCandle(d).close);
   const calls: { end: string; lookback: number }[] = [];
   const handler = async (route: Route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -83,10 +98,19 @@ function collectErrors(page: Page, consoleToo: boolean) {
   if (consoleToo) page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   return errors;
 }
-/** 앱과 같은 규칙: 현재 기준일 블록(240개) 안에 사례 기준일까지 21개 일봉이 있으면 따로 요청하지 않는다. */
-function caseRequests(dateEnd: string, cases: { date: string }[]): string[] {
+/**
+ * 앱과 같은 규칙: 현재 기준일 블록(240개) 안에 사례 기준일까지 21개 일봉이 있으면(이후 구간도 그 블록 안) 따로 요청하지 않는다.
+ * 요청할 때는 이후 20거래일까지 한 번에: end = 합성 달력의 D+20, lookback = 40(사례 응답에 path_after가 있을 때).
+ */
+type CaseLike = { date: string; explain?: { path_after?: { observed: number } } };
+function caseRequests(dateEnd: string, cases: CaseLike[]): { date: string; end: string; lookback: number }[] {
   const main = syntheticCandles(dateEnd, 239).map((c) => c.date);
-  return cases.map((c) => c.date).filter((d) => main.indexOf(d) < 20);
+  return cases
+    .filter((c) => main.indexOf(c.date) < 20)
+    .map((c) => {
+      const n = c.explain?.path_after?.observed ?? 0;
+      return n ? { date: c.date, end: weekdaysAfter(c.date, n)[n - 1], lookback: 20 + n } : { date: c.date, end: c.date, lookback: 20 };
+    });
 }
 const noPageOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -103,6 +127,9 @@ test("price API drives the current chart: 239 lead days for MA120, provider labe
   await expect(source).toHaveAttribute("data-status", "api");
   await expect(source).toHaveText(`${SYNTHETIC} · 분할·배당 수정주가 · 실시간 아님`);
   await expect(page.getByTestId("footer-sources")).toContainText(`가격·거래량: ${SYNTHETIC}(분할·배당 수정주가, 시세 최신 ${PRICE_DATA_DATE})`);
+  // 시세 20거래일 수익률이 분석 데이터(path)와 맞는다는 대조 결과를 남긴다.
+  await expect(source).toHaveAttribute("data-consistency", "ok");
+  await expect(source).toHaveAttribute("title", /분석 데이터와 20거래일 수익률 대조: \d+개 구간 일치/);
   // 시세 제공자에 더 늦은 날짜가 있어도 분석 기준일까지만 그린다.
   await expect(page.locator(".ohlc time")).toHaveText(health.date_end);
   await expect(page.getByTestId("quote-readout")).toHaveAttribute("data-date", health.date_end);
@@ -116,13 +143,13 @@ test("price API drives the current chart: 239 lead days for MA120, provider labe
   const ma120 = await page.locator('[data-zoom-plot="price"] path[stroke="#ac6eef"]').getAttribute("d");
   expect(ma120!.match(/[ML]/g)!.length).toBe(120);
   expect(ma120!.match(/M/g)!.length).toBe(1);
-  // 요청: 현재 기준일 1회(start=end=기준일, lookback=239) + 현재 창에 없는 Top 5 사례만 lookback=20.
+  // 요청: 현재 기준일 1회(start=end=기준일, lookback=239) + 현재 창에 없는 Top 5 사례만 1회씩(입력 20거래일 + 이후 20거래일).
   await expect.poll(() => prices.calls.length).toBeGreaterThanOrEqual(1);
   const expectedCases = caseRequests(health.date_end, latest.cases);
   await expect.poll(() => prices.calls.length).toBe(1 + expectedCases.length);
   expect(prices.calls[0]).toEqual({ end: health.date_end, lookback: 239 });
-  expect(prices.calls.slice(1).map((c) => c.lookback)).toEqual(expectedCases.map(() => 20));
-  expect(prices.calls.slice(1).map((c) => c.end).sort()).toEqual([...expectedCases].sort());
+  const key = (c: { end: string; lookback: number }) => `${c.end}|${c.lookback}`;
+  expect(prices.calls.slice(1).map(key).sort()).toEqual(expectedCases.map(key).sort());
   // 기간 전환·분석 패널 열기는 시세를 다시 받지 않는다.
   for (const n of [20, 60, 120]) {
     await page.getByRole("button", { name: `${n}거래일`, exact: true }).click();
@@ -139,9 +166,9 @@ test("Top 5 windows come from the price API once per case; a failed case keeps t
   const health = await (await request.get("/api/v1/analysis/health")).json();
   const latest = await (await request.get(`/api/v1/analysis/search?date=${health.date_end}&cases=5&method=hybrid&explain=true`)).json();
   const fetched = caseRequests(health.date_end, latest.cases);
-  const failing = fetched[0];
+  const failing = fetched[0].date;
   const prices = await routePrices(page, {
-    reply: (end, lookback) => end === failing && lookback === 20
+    reply: (end, lookback) => end === fetched[0].end && lookback === fetched[0].lookback
       ? { status: 502, json: { code: "PRICE_PROVIDER_ERROR", message: "시세 제공자에서 오류가 발생했습니다." } }
       : null,
   });
@@ -304,6 +331,68 @@ test("rapid date changes never mix a late price response into a newer analysis; 
   expect(errors).toEqual([]);
 });
 
+test("prices that disagree with the analysis data are never drawn as its evidence; the analysis keeps working", async ({ page }) => {
+  const errors = collectErrors(page, true);
+  // 합성 시세를 실제 분석 응답과 맞추지 않는다 → 20거래일 수익률이 달라 일봉을 숨겨야 한다.
+  await routePrices(page, { align: false });
+  await page.goto("/service");
+  const source = page.getByTestId("price-source");
+  await expect(source).toHaveAttribute("data-status", "api");
+  await expect(source).toHaveAttribute("data-consistency", "mismatch");
+  await expect(source).toHaveAttribute("title", /불일치\(최대 차이 \d+\.\d{2}%p\)/);
+  await expect(page.getByTestId("candle")).toHaveCount(0);
+  await expect(page.getByTestId("volume-bar")).toHaveCount(0);
+  await expect(page.getByTestId("price-line")).toHaveCount(1);
+  await expect(page.getByTestId("volume-unavailable")).toContainText("시세 제공자 데이터가 분석 데이터와 달라");
+  await expect(page.getByTestId("price-notice")).toContainText("20거래일 수익률이 분석 데이터와 달라");
+  await expect(page.locator(".stock-change")).toHaveText("가격 데이터 미제공");
+  await openAnalysis(page);
+  await expect(page.getByTestId("volatility")).toBeVisible();
+  await page.locator(".case-strip button").first().click();
+  await expect(page.getByTestId("chart")).toHaveCount(2);
+  const past = page.locator(".split section").nth(0);
+  await expect(past.getByTestId("candle")).toHaveCount(0);
+  await expect(past.getByTestId("price-line")).toHaveCount(1);
+  await expect(past.getByTestId("volume-unavailable")).toContainText("분석 데이터와 달라");
+  await expect(page.getByTestId("selected-scores")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("newer prices than the latest analysis show both dates, including a held AI update; historical analyses do not", async ({ page, request }) => {
+  const errors = collectErrors(page, true);
+  const health = await (await request.get("/api/v1/analysis/health")).json();
+  const end = health.date_end as string;
+  const later = new Date(Date.parse(end) + 3 * DAY).toISOString().slice(0, 10);
+  await page.route("**/api/v1/analysis/health", async (route) => {
+    const h = await (await route.fetch()).json();
+    return route.fulfill({
+      json: {
+        ...h,
+        data_quality: {
+          status: "held", active_data_date: end, update_result: "held", candidate_data_date: later,
+          last_attempt_at: `${later}T23:31:05`, last_success_at: `${end}T23:31:02`,
+          reasons: [{ code: "STALE_INPUTS", message: "합성 사유: 허용 지연 초과" }], stale_inputs: [], series: [], cpi: null,
+        },
+      },
+    });
+  });
+  await routePrices(page, { extra: { dataDate: later } });
+  await page.goto("/service");
+  await expect(page.getByTestId("candle")).toHaveCount(120);
+  await expect(page.getByTestId("quote-readout")).toHaveAttribute("data-date", end);
+  const note = page.getByTestId("price-date-note");
+  await expect(note).toContainText(`시세는 ${later}까지 받았지만 AI 분석 데이터가 ${end}까지라 차트는 분석 기준일(${end})까지 표시해요.`);
+  await expect(note).toContainText(`갱신을 보류하고 마지막 정상 데이터(${end})`);
+  await expect(page.getByTestId("footer-sources")).toContainText(`시세 최신 ${later}`);
+  // 과거 날짜 분석에서는 시세 최신일과 다른 것이 당연하므로 안내하지 않는다.
+  await openAnalysis(page);
+  await page.getByLabel("분석 기준일", { exact: true }).fill("2022-06-17");
+  await page.getByRole("button", { name: "분석하기", exact: true }).click();
+  await expect(page.locator(".ohlc time")).toHaveText("2022-06-17");
+  await expect(note).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("responsive 1600/1280/768/390 with external prices: labels stay readable and the page never overflows", async ({ page }) => {
   const errors = collectErrors(page, true);
   await routePrices(page);
@@ -316,14 +405,14 @@ test("responsive 1600/1280/768/390 with external prices: labels stay readable an
     expect(badge!.x + badge!.width).toBeLessThanOrEqual(width);
     await expect(page.getByTestId("footer-sources")).toBeVisible();
     expect(await noPageOverflow(page), `chart ${width}px`).toBe(true);
-    await page.screenshot({ path: `test-results/p4-chart-${width}.png`, fullPage: true });
+    await saveShot(page, { path: `test-results/p4-chart-${width}.png`, fullPage: true });
     await openAnalysis(page);
     await expect(page.locator(".case-strip button").first()).toBeVisible();
     await page.locator(".case-strip button").first().click();
     await expect(page.getByTestId("chart")).toHaveCount(2);
     await expect(page.locator(".split section").nth(0).getByTestId("volume-bar")).toHaveCount(20);
     expect(await noPageOverflow(page), `split ${width}px`).toBe(true);
-    await page.screenshot({ path: `test-results/p4-split-${width}.png`, fullPage: true });
+    await saveShot(page, { path: `test-results/p4-split-${width}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
 });

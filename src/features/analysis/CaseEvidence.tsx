@@ -47,7 +47,13 @@ export function CaseEvidence({ selected, result, queryDate }: Props) {
         </p>
       )}
       <h4>현재와 과거의 시장 지표 비교</h4>
-      <FeatureComparison selected={selected} queryDate={queryDate} />
+      {result?.risk.harx_vol_index && result.risk.harx_vol_index.key !== "vix" && (
+        <p className="footnote" data-testid="vol-index-note">
+          유사 사례 검색(CNN·통계 요약)과 아래 지표 비교의 VIX는 모든 종목에 공통인 미국 VIX입니다. 이후 20거래일 변동성·급락 위험(HAR-X)은{" "}
+          {result.risk.harx_vol_index.label}를 입력으로 추정합니다.
+        </p>
+      )}
+      <FeatureComparison selected={selected} queryDate={queryDate} asof={result?.query.inputs_asof} />
     </section>
   );
 }

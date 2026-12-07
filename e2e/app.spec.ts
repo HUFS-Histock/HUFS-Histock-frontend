@@ -1,11 +1,12 @@
-import { test, expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import { test, expect } from "./support/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Snapshot } from "../src/lib/api";
+import { saveShot } from "./support/artifacts";
 
 // 시세 API 고정 픽스처: 아래 기존 테스트의 기대값은 snapshot.json에서 계산하므로 시세 응답도 같은 저장본으로 만든다.
 // 실행 중인 백엔드의 시세 설정(미설정·실데이터)과 관계없이 결정적으로 동작하게 하기 위한 것이며, 테스트 본문과 단언은 그대로다.
 // 저장본에 없는 현재 기준일 구간은 실제 API처럼 404 PRICE_DATA_NOT_FOUND(시세가 없으면 다른 날짜 일봉을 쓰지 않는지 확인용).
-// 저장본에 없는 과거 사례 구간(lookback=20, 다른 분석 방식의 사례 등)은 테스트 전용 합성 일봉으로 채운다(기존 테스트는 그 가격을 단언하지 않음).
+// 저장본에 없는 과거 사례 구간(lookback=20 또는 이후 구간까지 20+n, 다른 분석 방식의 사례 등)은 테스트 전용 합성 일봉으로 채운다(기존 테스트는 그 가격을 단언하지 않음).
 // 시세 API 자체의 동작은 e2e/prices.spec.ts에서 검증한다.
 test.beforeEach(async ({ page, request }) => {
   const snapshot: Snapshot = await (await request.get("/snapshot.json")).json();
@@ -13,7 +14,8 @@ test.beforeEach(async ({ page, request }) => {
     const params = new URL(route.request().url()).searchParams;
     const end = params.get("end")!, lookback = Number(params.get("lookback") ?? 0);
     const index = snapshot.prices.findIndex((p) => p.date === end);
-    if (index < 0 && lookback === 20) {
+    // 사례 구간 요청(lookback 20, 이후 구간까지면 20 + n)과 과거 기준일의 이후 구간 요청(lookback n)은 저장본에 없으면 합성 일봉.
+    if (index < 0 && lookback !== 239) {
       const candles: Snapshot["prices"] = [];
       for (let t = Date.parse(end); candles.length < lookback + 1; t -= 86400000) {
         const day = new Date(t).getUTCDay();
@@ -43,12 +45,39 @@ test.beforeEach(async ({ page, request }) => {
     });
   });
 });
+/**
+ * 개발용 저장본(public/snapshot.json)이 실행 중인 AI의 최신 기준일(health.date_end)과 같은지 먼저 확인한다.
+ * 화면은 최신 기준일로 열리고 위 시세 픽스처는 저장본으로 만들기 때문에, 최신 기준일의 240거래일·Top 5를 단언하는 테스트는
+ * 두 날짜가 같아야 의미가 있다. 다르면(AI 데이터 갱신 후 저장본을 그대로 둔 경우) 엉뚱한 단언 실패 대신 갱신 방법을 알리고 멈춘다.
+ * 단언 자체는 바꾸지 않는다. 갱신: zsh ../HUFS-Histock-backend/scripts/local-stack.sh snapshot
+ */
+async function currentSnapshot(request: APIRequestContext): Promise<Snapshot> {
+  const [snapshot, health] = await Promise.all([
+    request.get("/snapshot.json").then((r) => r.json() as Promise<Snapshot>),
+    request.get("/api/v1/analysis/health").then((r) => r.json() as Promise<{ date_end: string }>),
+  ]);
+  expect(
+    snapshot.dataDate,
+    `개발용 저장본 기준일 ${snapshot.dataDate} ≠ AI health.date_end ${health.date_end}. ` +
+      "저장본을 갱신하세요: zsh ../HUFS-Histock-backend/scripts/local-stack.sh snapshot",
+  ).toBe(health.date_end);
+  return snapshot;
+}
 async function openAnalysis(page: Page) {
   await page
     .getByRole("button", { name: /보조지표/, exact: false })
     .first()
     .click();
   await page.getByRole("button", { name: "차트에 AI 분석 추가" }).click();
+}
+// 기준일 이후 20거래일 표시(Phase 13-C)는 e2e/after-window.spec.ts에서 검증한다. 이 함수를 부른 뒤의 단언은
+// 기존 20거래일 화면(이후 구간 표시 끔) 기준이다. 이후 흐름(path_after)이 없는 이전 AI 응답이면 토글이 없어 아무것도 하지 않는다.
+async function hideAfterWindow(page: Page) {
+  await expect(page.locator(".case-strip button").first()).toBeVisible();
+  const toggle = page.getByTestId("after-toggle");
+  if (!(await toggle.count())) return;
+  if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
 }
 async function hoverPlot(page: Page, svg: Locator, horizontal: number, vertical: number) {
   const point = await svg.evaluate((node, position) => {
@@ -77,13 +106,20 @@ async function cutDateTicks(scope: Locator) {
 }
 
 test('crosshair labels replace the dot, track cursor height and stay inside single/split/mobile charts', async ({ page, request }) => {
-  const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   const firstDate = snapshot.prices.slice(-120)[0].date;
+  const searched = page.waitForResponse((r) => r.url().includes('/api/v1/analysis/search?') && r.ok());
   await page.goto('/service');
   await expect(page.getByTestId('candle')).toHaveCount(120);
+  // 캔들은 시세 응답으로 먼저 그려지고, 분석 응답이 늦게 오면 차트 데이터(흐름)가 바뀌어 십자선이 지워진다(Chart.tsx, 의도된 동작).
+  // 분석 응답을 받은 뒤 호버하고, 그 사이 다시 그려져 지워졌으면 같은 위치에 다시 호버한다(단언 값은 그대로).
+  await searched;
   const candleChart = page.getByRole('img', { name: '현재 캔들 차트', exact: true });
-  await hoverPlot(page, candleChart, 0, .25);
-  await expect(page.getByTestId('crosshair-date')).toHaveText(firstDate);
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await hoverPlot(page, candleChart, 0, .25);
+    await expect(page.getByTestId('crosshair-date')).toHaveText(firstDate, { timeout: 1000 });
+  }).toPass({ timeout: 10000 });
   const firstQuote = snapshot.prices.slice(-120)[0];
   const previousQuote = snapshot.prices.slice(-121)[0];
   const readout = page.getByTestId('quote-readout');
@@ -114,14 +150,17 @@ test('crosshair labels replace the dot, track cursor height and stay inside sing
   await hoverPlot(page, page.getByRole('img', { name: '현재 선 차트', exact: true }), 1, .5);
   await expect(page.getByTestId('crosshair-date')).toHaveText(snapshot.dataDate);
   await expect(readout).toHaveAttribute('data-date', snapshot.dataDate);
-  await expect(page.getByTestId('quote-change')).toHaveClass(/down/);
+  // 저장본 마지막 두 거래일의 등락 방향(저장본을 다시 만들면 바뀔 수 있어 데이터에서 계산한다).
+  const [lastClose, previousClose] = [snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close];
+  await expect(page.getByTestId('quote-change')).toHaveClass(lastClose < previousClose ? /down/ : lastClose > previousClose ? /up/ : /^quote-change $/);
   await expect(page.getByTestId('quote-change')).toHaveText(formatChange(snapshot.prices.at(-1)!.close, snapshot.prices.at(-2)!.close));
-  await page.screenshot({ path: 'test-results/crosshair.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/crosshair.png', fullPage: true });
   await page.getByRole('link', { name: 'HISTOCK', exact: true }).hover();
   await expect(page.getByTestId('crosshair-date')).toHaveCount(0);
   await expect(page.getByTestId('crosshair-price')).toHaveCount(0);
   await expect(readout).toHaveAttribute('data-date', snapshot.dataDate);
   await openAnalysis(page);
+  await hideAfterWindow(page);
   await page.locator('.case-strip button').first().click();
   const pastChart = page.getByRole('img', { name: '과거 선 차트', exact: true });
   await hoverPlot(page, pastChart, 0, .5);
@@ -144,6 +183,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   page,
   request,
 }) => {
+  await currentSnapshot(request);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const health = await (await request.get("/api/v1/analysis/health")).json();
@@ -154,7 +194,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   ).json();
   await page.goto("/service");
   await expect(page.getByTestId("candle")).toHaveCount(120);
-  await page.screenshot({ path: "test-results/default.png", fullPage: true });
+  await saveShot(page, { path: "test-results/default.png", fullPage: true });
   await openAnalysis(page);
   await expect(page.getByTestId("volatility")).toHaveText(
     `${(actual.risk.fwd_vol_20d * 100).toFixed(1)}%`,
@@ -196,7 +236,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
     expect(panelAfter?.x).toBe(panelBefore?.x);
     expect(panelAfter?.width).toBe(panelBefore?.width);
     if (i === 0)
-      await page.screenshot({ path: "test-results/split.png", fullPage: true });
+      await saveShot(page, { path: "test-results/split.png", fullPage: true });
     await page.getByRole("button", { name: "선", exact: true }).click();
     await expect(page.getByTestId("candle")).toHaveCount(0);
     await expect(page.getByTestId("price-line")).toHaveCount(2);
@@ -208,7 +248,7 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
       await page.getByTestId("volume-bar").first().getAttribute("width"),
     ).toBe(wide);
     if (i === 0)
-      await page.screenshot({
+      await saveShot(page, {
         path: "test-results/hover-line.png",
         fullPage: true,
       });
@@ -222,12 +262,25 @@ test("live API → indicators → every Top 5 hover/split → modes and keyboard
   await openAnalysis(page);
   await expect(page.getByTestId("candle")).toHaveCount(20);
   await expect(page.locator(".case-strip button")).toHaveCount(actual.cases.length);
-  await page.screenshot({ path: "test-results/analysis.png", fullPage: true });
+  await saveShot(page, { path: "test-results/analysis.png", fullPage: true });
   expect(errors).toEqual([]);
 });
 test("historical live search never reuses unrelated OHLCV; holiday and observed results", async ({
   page,
 }) => {
+  // 이 기준일(2022-06-17) 구간은 시세 API에 없다고 둔다. 사례 구간 요청은 이후 20거래일까지 받으므로(최대 41개) 앞선 Top 5 요청이
+  // 그 날짜를 담을 수 있다(예: 2022-05-19 사례의 D+20 = 2022-06-17). 2022-06-17까지 21개 일봉을 담을 수 있는 요청(끝 날짜 06-17~07-31)은
+  // 저장본 내용과 관계없이 404로 고정한다. 다른 날짜 일봉을 대신 쓰지 않는지가 이 테스트의 확인 대상이다.
+  await page.route(
+    (url) => {
+      const end = url.searchParams.get("end") ?? "";
+      return url.pathname === "/api/v1/prices" && end >= "2022-06-17" && end <= "2022-07-31";
+    },
+    (route) => {
+      const end = new URL(route.request().url()).searchParams.get("end");
+      return route.fulfill({ status: 404, json: { code: "PRICE_DATA_NOT_FOUND", message: `${end}~${end} 기간에 거래일 데이터가 없습니다.` } });
+    },
+  );
   await page.goto("/service");
   await openAnalysis(page);
   await expect(
@@ -312,7 +365,7 @@ test("offline backend can use explicit snapshot; mobile has no page overflow", a
   ).toBeVisible();
   await expect(page.locator("footer")).toContainText("분석: 저장본");
   await expect(page.getByTestId("volatility")).toBeVisible();
-  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+  await saveShot(page, { path: "test-results/mobile.png", fullPage: true });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -332,7 +385,7 @@ test("offline backend can use explicit snapshot; mobile has no page overflow", a
 });
 
 test('chart-local zoom follows the pointer, aligns volume and preserves analysis and page layout', async ({ page, request }) => {
-  const snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   let searches = 0;
   page.on('request', r => { if (r.url().includes('/analysis/search?')) searches++; });
   await page.goto('/service');
@@ -368,7 +421,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
   const historyEnd = snapshot.prices.length - 120 + start;
   const expected = snapshot.prices.slice(historyEnd - 119, historyEnd + 1).reduce((sum: number, p: {close: number}) => sum + p.close, 0) / 120;
   expect(Math.abs(inferred - expected)).toBeLessThan(.02);
-  await page.screenshot({ path: 'test-results/chart-zoom.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/chart-zoom.png', fullPage: true });
   await chart.getByRole('button', { name: '차트 배율 초기화' }).click();
   await expect(chart).toHaveAttribute('data-count', '120');
   await page.getByRole('button', { name: '60거래일', exact: true }).click();
@@ -381,6 +434,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
   await page.getByRole('button', { name: '캔들', exact: true }).click();
   await openAnalysis(page);
   await expect(page.locator('.case-strip button')).toHaveCount(5);
+  await hideAfterWindow(page);
   const risks = await page.locator('.metrics').innerText();
   const requestsBefore = searches;
   await chart.getByRole('button', { name: '차트 확대', exact: true }).click();
@@ -417,7 +471,7 @@ test('chart-local zoom follows the pointer, aligns volume and preserves analysis
 });
 
 test('horizontal pan keeps candle and volume dates aligned and date ticks adapt to zoom', async ({ page, request }) => {
-  const snapshot: Snapshot = await (await request.get('/snapshot.json')).json();
+  const snapshot = await currentSnapshot(request);
   await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
@@ -431,7 +485,7 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
   const weeks = await chart.getByTestId('date-tick').allTextContents();
   expect(weeks.length).toBeGreaterThanOrEqual(7);
   expect(weeks.every(t => /^\d{1,2}\/\d{1,2}$/.test(t))).toBe(true);
-  await page.screenshot({ path: 'test-results/weekly-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/weekly-axis.png', fullPage: true });
   const plot = chart.locator('[data-zoom-plot="price"]');
   const before = Number(await chart.getAttribute('data-start'));
   await hoverPlot(page, plot, .5, .5);
@@ -491,17 +545,18 @@ test('horizontal pan keeps candle and volume dates aligned and date ticks adapt 
   await expect(chart).toHaveAttribute('data-start', '106');
   const [lastMonth, lastDay] = snapshot.dataDate.slice(5).split('-').map(Number);
   expect(await chart.getByTestId('date-tick').last().textContent()).toBe(`${lastMonth}/${lastDay}`);
-  await page.screenshot({ path: 'test-results/daily-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/daily-axis.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(chart.getByTestId('date-tick')).toHaveCount(14);
   await navigation.focus();
   await navigation.press('ArrowLeft');
   await expect(chart).toHaveAttribute('data-start', '105');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: 'test-results/mobile-daily-axis.png', fullPage: true });
+  await saveShot(page, { path: 'test-results/mobile-daily-axis.png', fullPage: true });
 });
 
-test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page }) => {
+test('zoom animates intermediate scales, cancels on period changes and respects reduced motion', async ({ page, request }) => {
+  await currentSnapshot(request);
   await page.goto('/service');
   const chart = page.getByTestId('chart').first();
   await expect(chart).toHaveAttribute('data-count', '120');
@@ -563,7 +618,7 @@ test('selecting a similar case scrolls to the comparison charts instead of the p
     const box = (await volume.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
-  await page.screenshot({ path: 'test-results/comparison-scroll.png' });
+  await saveShot(page, { path: 'test-results/comparison-scroll.png' });
   await page.keyboard.press('Escape');
   await page.locator('tbody .date-button').first().click();
   await expect(page.getByTestId('chart')).toHaveCount(2);
@@ -589,6 +644,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   page,
   request,
 }) => {
+  await currentSnapshot(request);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -612,6 +668,8 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   const basis = page.getByTestId("crash-basis");
   await expect(basis.getByTestId("crash-harx")).toBeHidden();
   await basis.locator("summary").click();
+  // 급락 기준(모든 종목 공통 이후 20거래일 최대낙폭 5%)을 산출 근거에서 확인할 수 있다.
+  await expect(basis.getByTestId("crash-definition")).toHaveText("이후 20거래일 최대낙폭 5% 이상");
   await expect(basis.getByTestId("crash-model")).toHaveText(live.risk.crash_prob_model);
   await expect(basis.getByTestId("crash-harx")).toHaveText(pct(live.risk.crash_prob_harx));
   await expect(basis.getByTestId("crash-cases")).toContainText(pct(live.risk.crash_prob_cases));
@@ -627,7 +685,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
   await expect(details).toContainText("통계 요약 B2 · 반영");
   await expect(details).toContainText("CNN 패턴 E7 · 반영");
   await expect(details).toContainText(live.method_desc);
-  await page.screenshot({ path: "test-results/e06-analysis-1600.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-analysis-1600.png", fullPage: true });
 
   // Top 5 클릭 → 분할 비교 아래에 선택한 사례의 근거와 지표 비교
   await page.locator(".case-strip button").first().click();
@@ -640,7 +698,7 @@ test("E06 live evidence: market state, crash basis, score breakdown and indicato
       f.diff_sd === null ? "판단 불가" : f.diff_sd < 0.5 ? "비슷" : f.diff_sd > 1 ? "다름" : "중간",
     ),
   );
-  await page.screenshot({ path: "test-results/e06-split-1600.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-split-1600.png", fullPage: true });
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chart")).toHaveCount(1);
   await expect(page.getByTestId("feature-row")).toHaveCount(0);
@@ -718,7 +776,7 @@ test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, miss
     await page.setViewportSize({ width, height: 900 });
     expect(await noPageOverflow(page), `analysis ${width}px`).toBe(true);
   }
-  await page.screenshot({ path: "test-results/e06-analysis-390.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-analysis-390.png", fullPage: true });
 
   await page.locator(".case-strip button").first().click();
   await expect(page.getByTestId("feature-grade").first()).toHaveText("판단 불가");
@@ -727,7 +785,7 @@ test("E06 edge cases: no HAR-X, zero base rate, two cases, negative cosine, miss
     await page.setViewportSize({ width, height: 900 });
     expect(await noPageOverflow(page), `split ${width}px`).toBe(true);
   }
-  await page.screenshot({ path: "test-results/e06-split-390.png", fullPage: true });
+  await saveShot(page, { path: "test-results/e06-split-390.png", fullPage: true });
   await page.locator(".case-strip button").nth(1).click();
   await expect(page.getByTestId("feature-empty")).toBeVisible();
   await expect(page.getByTestId("selected-scores")).toContainText("—");

@@ -1,12 +1,14 @@
 import { percent, price, tone } from "../../lib/format";
 import type { PriceData } from "../chart/usePriceData";
+import type { Instrument } from "../../lib/tickers";
 
 type Props = {
   prices: PriceData;
   displayDate: string | undefined;
+  instrument: Instrument;
 };
 
-export function InstrumentSidebar({ prices, displayDate }: Props) {
+export function InstrumentSidebar({ prices, displayDate, instrument: t }: Props) {
   const pair = displayDate ? prices.windowAt(displayDate, 2) : null;
   const last = pair?.[1] ?? (displayDate ? (prices.windowAt(displayDate, 1)?.[0] ?? null) : null);
   const previous = pair?.[0] ?? null;
@@ -16,16 +18,20 @@ export function InstrumentSidebar({ prices, displayDate }: Props) {
   return (
     <aside className="sidebar">
       <small>‹ 미국 종목 / ETF</small>
-      <div className="exchange">NYSE Arca</div>
-      <div className="instrument">
-        <span className="symbol-icon">SPY</span>
+      <div className="exchange">{t.exchange}</div>
+      <div className="instrument" data-testid="instrument-heading">
+        <span className="symbol-icon" data-long={t.ticker.length > 3 || undefined}>
+          {t.ticker}
+        </span>
         <div>
-          <small>SPY · 미국 ETF</small>
-          <h1>SPDR S&P 500</h1>
+          <small>
+            {t.ticker} · {t.kind}
+          </small>
+          <h1>{t.shortName}</h1>
         </div>
       </div>
       <div className="stock-price">
-        {last ? price(last.close) : "—"} <span>USD</span>
+        {last ? price(last.close) : "—"} <span>{t.currency}</span>
       </div>
       <div className={`stock-change ${tone(change)}`}>
         {change !== null
@@ -57,15 +63,19 @@ export function InstrumentSidebar({ prices, displayDate }: Props) {
         <dt>종목정보</dt>
         <dd>
           <span>기초지수</span>
-          <b>S&amp;P 500</b>
+          <b>{t.underlying}</b>
         </dd>
         <dd>
           <span>거래 통화</span>
-          <b>USD</b>
+          <b>{t.currency}</b>
         </dd>
         <dd>
           <span>분석 대상</span>
-          <b>SPY</b>
+          <b>{t.ticker}</b>
+        </dd>
+        <dd>
+          <span>위험 추정 지수</span>
+          <b data-testid="sidebar-harx-index">{t.harxVol ?? "—"}</b>
         </dd>
       </dl>
       <div className="sidebar-tip">

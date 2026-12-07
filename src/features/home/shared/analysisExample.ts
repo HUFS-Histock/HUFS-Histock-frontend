@@ -1,10 +1,15 @@
 // 실제 분석 응답에서 옮긴 예시: 운영 AI(feat/cpi-first-release 계열, hybrid λ=0.25), SPY 2026-11-02, 2026-12-04 조회.
 // 로컬 main AI(λ=0.5, 수정 CPI)는 같은 날짜에 다른 사례를 돌려준다. AI 모델·데이터가 바뀌면 같은 방식으로 다시 옮긴다.
 // 화면에서는 항상 "예시"와 기준일을 함께 표시하고 실시간 시세처럼 보이지 않게 한다(가격은 넣지 않는다).
+// Phase 15에서도 SPY 정책(λ=0.25·급락 0.75·HAR-X(VIX))은 그대로라 예시의 뜻은 같지만, 지난 날짜의 응답이므로 '현재 분석 아님'을 함께 적는다.
 export const analysisExample = {
   label: "SPY · 2026.11.02 · 하이브리드(λ=0.25)",
+  /** 화면 배지: 실제 서버 응답을 옮긴 과거 예시(설명용 그림과 구분). */
+  kind: "실제 응답 예시",
   /** 화면에 함께 적는 예시 출처. */
   source: "운영 서버 응답(2026-12-04 조회)",
+  /** 예시 아래에 붙이는 한 줄(지난 날짜의 응답임을 밝힌다). */
+  note: "지난 날짜의 응답을 옮긴 예시이며 현재 분석이 아닙니다.",
   /** 분석 기준일(query.date). */
   date: "2026-11-02",
   /** 응답을 옮긴 날(운영 서버 조회일). */
@@ -32,6 +37,17 @@ export const analysisExample = {
   ],
   /** cases[0].vix(1위 사례 기준일의 VIX). */
   topCaseVix: 25.47,
+  /**
+   * cases[0].explain.features 중 4개(이용 가이드 '현재와 과거의 시장 지표 비교' 예시): label·query·case·diff_sd를 그대로 옮김.
+   * 로컬 서비스 AI(같은 SPY 정책, hybrid λ=0.25)의 같은 기준일 응답(2026-12-07 조회)에서 옮겼다. 1위 사례·유사도·VIX가 위 운영 예시와 같다.
+   */
+  topCaseFeatures: [
+    { key: "vix", label: "VIX", query: 21.15, case: 25.47, diff_sd: 0.490604 },
+    { key: "ret20", label: "최근 20일 수익률", query: -0.029336, case: -0.051346, diff_sd: 0.473022 },
+    { key: "rv20", label: "최근 20일 변동성", query: 0.113515, case: 0.200886, diff_sd: 0.757125 },
+    { key: "cpi", label: "물가상승률", query: 3.677921, case: 8.449856, diff_sd: 2.419885 },
+  ],
+  topCaseFeaturesRetrieved: "2026-12-07",
   /** actual: 기준일 이후 실제 관측된 20거래일 결과(응답을 옮긴 날 기준 관측 완료). */
   actual: { returnRate: -0.017351, maxDrawdown: -0.100416, crash: true },
   volatility: 0.157821,

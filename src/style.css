@@ -118,6 +118,9 @@
     flex: none;
   }
   .instrument-search {
+    position: relative;
+    display: flex;
+    align-items: center;
     background: #f5f6f8;
     color: #89909b;
     padding: 12px 18px;
@@ -125,8 +128,86 @@
     width: 300px;
     font-size: 13px;
   }
-  .instrument-search span {
+  .instrument-search:focus-within {
+    box-shadow: 0 0 0 2px #2584ff inset;
+  }
+  .instrument-search > input {
+    flex: 1;
+    min-width: 0;
     margin-left: 8px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #191f28;
+    font: inherit;
+  }
+  .instrument-search > input::placeholder {
+    color: #89909b;
+    opacity: 1;
+  }
+  .ticker-popup {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 30;
+    width: max(100%, 340px);
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #e5e8eb;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(0, 23, 51, 0.12);
+    color: #191f28;
+  }
+  .ticker-popup ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ticker-option {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: baseline;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .ticker-option.active {
+    background: #f2f4f6;
+  }
+  .ticker-option.disabled {
+    cursor: not-allowed;
+    color: #8b95a1;
+  }
+  .ticker-option b {
+    grid-row: span 2;
+    font-size: 14px;
+  }
+  .ticker-option-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ticker-option-name small,
+  .ticker-option-meta {
+    color: #6b7684;
+    font-size: 12px;
+  }
+  .ticker-status.ready {
+    color: #1b64da;
+  }
+  .ticker-status.unavailable {
+    color: #f04452;
+  }
+  .ticker-popup-note {
+    margin: 0;
+    padding: 8px 10px;
+    color: #4e5968;
+    font-size: 12px;
+    line-height: 1.5;
   }
   .site-header > small {
     margin-left: auto;
@@ -170,6 +251,11 @@
     color: #fff;
     border-radius: 50%;
     font-weight: 700;
+  }
+  /* 4글자 이상 티커(NVDA 등)는 같은 원 안에 들어가게 글자만 줄인다(3글자 SPY·QQQ는 그대로) */
+  .symbol-icon[data-long] {
+    font-size: 11px;
+    letter-spacing: -0.02em;
   }
   .instrument h1 {
     font-size: 17px;
@@ -893,7 +979,24 @@
     .brand {
       font-size: 22px;
     }
+    /* 모바일: 검색창을 로고 옆에 좁게 두고(터치로 열기), 오른쪽 문구는 검색창이 있는 화면에서 숨긴다. */
     .instrument-search {
+      flex: 1;
+      width: auto;
+      min-width: 0;
+      padding: 10px 14px;
+    }
+    .instrument-search > input {
+      font-size: 16px; /* iOS 입력 확대 방지 */
+    }
+    .ticker-popup {
+      position: fixed;
+      top: 70px;
+      left: 12px;
+      right: 12px;
+      width: auto;
+    }
+    .site-header.with-search > small {
       display: none;
     }
     .site-header > small {
@@ -2352,10 +2455,878 @@
       padding: 8px;
     }
   }
+  /* 데이터 신뢰성(Phase 12-B): 갱신 보류·지표 지연 안내, 실제 관측일, 홈 최신 분석의 불러오기·실패·미확정 상태 */
+  .data-notice ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+  .data-notice.info {
+    background: #eef5ff;
+    color: #2f557f;
+  }
+  .portal-overview > .data-notice {
+    margin: 0 0 12px;
+  }
+  .obs-note {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .obs-note.warning {
+    color: #795b20;
+  }
+  .portal-overview > .obs-note {
+    margin: -4px 0 12px;
+  }
+  .obs-date {
+    margin-left: 4px;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .portal-compare td.pending {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .portal-compare .obs-date {
+    display: block;
+    margin: 2px 0 0;
+  }
+  .analysis-section > .data-notice {
+    margin: 0 0 12px;
+  }
+  .portal-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0 0 16px;
+    padding: 12px 14px;
+  }
+  .portal-error p {
+    flex: 1 1 260px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .path-chart-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 240px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #f8f9fb;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+  .path-chart-empty .loading {
+    min-height: 0;
+    padding: 0;
+  }
+  /* Phase 15 홈·분석 방법·이용 가이드: 지원 종목 카드, 예시 출처 배지, 번호 붙은 방법 절, 다중 종목 흐름도, CNN 구조, 연구 결과(기간·숲 그림), 구간 모식도 */
+  .guide-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+    vertical-align: 1px;
+  }
+  .guide-badge.real {
+    background: #f3ecfc;
+    color: #6b3fb3;
+  }
+  .guide-badge.live {
+    background: #e8f8ef;
+    color: #00703a;
+  }
+  .guide-badge.demo {
+    border: 1px dashed #b8c0cb;
+    background: #fff;
+    color: #4e5562;
+  }
+  .portal-page-head .guide-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .guide-alias {
+    display: block;
+    height: 0;
+    scroll-margin-top: 20px;
+  }
+  .guide-desc {
+    color: #4e5562;
+  }
+  .portal-step .guide-desc p + p {
+    margin-top: 8px;
+  }
+  .guide-desc .guide-ops {
+    margin-top: 8px;
+  }
+  .portal-step .portal-info-title.guide-notices-title,
+  .portal-step .portal-info-title.guide-next-title {
+    margin-top: 14px;
+  }
+  .guide-desc .guide-subhead {
+    margin: 16px 0 6px;
+    color: #191c21;
+    font-size: 14px;
+  }
+  .guide-desc code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #f0f2f5;
+    color: #191c21;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .guide-table,
+  .wrap-table {
+    white-space: normal;
+  }
+  .portal-indicators h4 {
+    margin: 0 0 8px;
+    font-size: 13px;
+  }
+  /* 홈: 종목별 분석 카드(표 클래스를 쓰지 않음) */
+  .home-tickers {
+    display: grid;
+    /* 종목 수만큼 한 줄에(좁으면 줄바꿈). 2개일 때는 이전과 같은 두 칸 */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .home-tickers > li {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: #f5f6f8;
+  }
+  .home-tickers .home-ticker-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin: 0;
+    color: #4e5562;
+    font-size: 13px;
+  }
+  .home-ticker-name b {
+    color: #191c21;
+    font-size: 18px;
+    letter-spacing: -0.3px;
+  }
+  .home-tickers dl {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    font-size: 12px;
+  }
+  .home-tickers dl > div {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .home-tickers dt {
+    color: var(--muted);
+  }
+  .home-tickers dd {
+    margin: 0;
+    color: #191c21;
+    overflow-wrap: anywhere;
+  }
+  .home-tickers .portal-button {
+    justify-self: start;
+  }
+  /* 분석 방법: 목차와 번호 붙은 절 */
+  .method-nav {
+    margin-top: 14px;
+  }
+  .method-nav ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+    gap: 4px 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .method-nav a {
+    display: flex;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #f5f6f8;
+    color: #4e5562;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .method-nav a:hover {
+    background: #eceff3;
+    color: #191c21;
+  }
+  .method-nav a span {
+    color: #008c46;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .method-section {
+    scroll-margin-top: 16px;
+  }
+  .method-no {
+    margin-right: 8px;
+    color: #008c46;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .portal-section .method-formula {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #f5f6f8;
+    color: #191c21;
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .portal-rules .method-formula {
+    margin: 10px 0;
+    background: #fff;
+    color: #191c21;
+    font-size: 12px;
+  }
+  .method-bullets,
+  .method-steps-list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding-left: 18px;
+    color: #4e5562;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  .method-example {
+    margin-top: 20px;
+  }
+  .method-example .portal-section-head h3 {
+    margin: 0;
+    font-size: 15px;
+    letter-spacing: -0.2px;
+  }
+  .feature-groups small {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  /* 19-3 CNN 구조: 넓으면 가로 6칸, 좁으면 세로 */
+  .cnn-arch-figure {
+    margin: 0 0 12px;
+  }
+  .cnn-arch {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+  }
+  .cnn-arch li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f5f6f8;
+    font-size: 11px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .cnn-arch li b {
+    color: #191c21;
+    font-size: 12px;
+  }
+  .cnn-arch li:last-child {
+    background: #eaf9f1;
+  }
+  .cnn-arch li + li::before {
+    content: "→";
+    position: absolute;
+    top: 50%;
+    left: -13px;
+    color: #7d8592;
+    font-size: 12px;
+    transform: translateY(-50%);
+  }
+  .cnn-arch-figure figcaption {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.65;
+  }
+  /* 19-5 다중 종목 흐름도: 왼쪽 공통 줄, 오른쪽 종목별 줄. 화살표는 CSS로만 그린다(장식). */
+  .mt-figure {
+    --mt-gap: 26px;
+    --mt-col-gap: 40px;
+    margin: 0 0 12px;
+  }
+  .mt-lanes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--mt-col-gap);
+    padding: 0 14px 6px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .mt-lanes span:first-child {
+    color: #008c46;
+  }
+  .mt-lanes span:last-child {
+    color: #4e5562;
+  }
+  .mt-flow {
+    display: grid;
+    row-gap: var(--mt-gap);
+    margin: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #eef8f2 0 50%, #f5f6f8 50% 100%);
+    list-style: none;
+  }
+  .mt-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--mt-col-gap);
+    row-gap: var(--mt-gap);
+  }
+  .mt-node {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    grid-row: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #d5dae1;
+    border-radius: 10px;
+    background: #fff;
+    color: #4e5562;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .mt-node[data-scope="shared"] {
+    grid-column: 1;
+    border-color: #9fd9b8;
+  }
+  .mt-node[data-scope="ticker"] {
+    grid-column: 2;
+  }
+  .mt-node b {
+    color: #191c21;
+    font-size: 13px;
+  }
+  .mt-tag {
+    color: #626b78;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .mt-node[data-scope="shared"] .mt-tag {
+    color: #008c46;
+  }
+  .mt-aux {
+    border-style: dashed;
+    background: #fbfdfc;
+  }
+  .mt-row + .mt-row .mt-step::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    border: 5px solid transparent;
+    border-top: 6px solid #7d8592;
+    border-bottom: 0;
+    transform: translateX(-50%);
+  }
+  .mt-arrow {
+    position: absolute;
+    top: 100%;
+    height: calc(var(--mt-gap) - 6px);
+    pointer-events: none;
+  }
+  .mt-arrow[data-dir="down"] {
+    left: calc(50% - 1px);
+    width: 2px;
+    background: #7d8592;
+  }
+  .mt-aux .mt-arrow[data-dir="down"] {
+    background: repeating-linear-gradient(#7d8592 0 3px, transparent 3px 6px);
+  }
+  .mt-arrow[data-dir="right"],
+  .mt-arrow[data-dir="left"] {
+    width: calc(100% + var(--mt-col-gap));
+  }
+  .mt-arrow[data-dir="right"] {
+    left: 50%;
+  }
+  .mt-arrow[data-dir="left"] {
+    right: 50%;
+  }
+  .mt-arrow[data-dir="right"]::before,
+  .mt-arrow[data-dir="left"]::before,
+  .mt-arrow[data-dir="right"]::after,
+  .mt-arrow[data-dir="left"]::after {
+    content: "";
+    position: absolute;
+    height: 50%;
+    border: 0 solid #7d8592;
+  }
+  .mt-arrow[data-dir="right"]::before,
+  .mt-arrow[data-dir="left"]::before {
+    top: 0;
+    width: 100%;
+    border-bottom-width: 2px;
+  }
+  .mt-arrow[data-dir="right"]::before {
+    left: -1px;
+    border-left-width: 2px;
+  }
+  .mt-arrow[data-dir="left"]::before {
+    right: -1px;
+    border-right-width: 2px;
+  }
+  .mt-arrow[data-dir="right"]::after,
+  .mt-arrow[data-dir="left"]::after {
+    top: 50%;
+  }
+  .mt-arrow[data-dir="right"]::after {
+    right: -1px;
+    border-right-width: 2px;
+  }
+  .mt-arrow[data-dir="left"]::after {
+    left: -1px;
+    border-left-width: 2px;
+  }
+  .mt-figure figcaption {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  /* 19-8 연구 결과: 요약 카드, 연구 기간 막대, 접힌 세부 수치와 숲 그림 */
+  details.research-details {
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  details.research-details > summary {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .research-body h3 {
+    margin: 18px 0 8px;
+    font-size: 13px;
+  }
+  .research-body .method-bullets {
+    margin-top: 4px;
+  }
+  /* 19-7·가이드 8단계 구간 모식도, 가이드 4단계 조회 기간 모식도(설명용, 실제 값 없음) */
+  .aw-diagram,
+  .range-diagram {
+    margin: 0;
+  }
+  .aw-diagram figcaption,
+  .range-diagram figcaption {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .aw-row {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .aw-axis {
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .aw-ticks {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .aw-rows {
+    display: grid;
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .aw-label {
+    color: #191c21;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .aw-bar {
+    display: flex;
+    gap: 2px;
+    min-width: 0;
+  }
+  .aw-seg {
+    display: flex;
+    flex: 20 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 26px;
+    padding: 3px 4px;
+    border: 1px solid #d5dae1;
+    border-radius: 4px;
+    background: #f0f2f5;
+    color: #4e5562;
+    font-size: 10px;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .aw-seg.in {
+    border-color: #9fd9b8;
+    background: #e8f8ef;
+    color: #00703a;
+  }
+  .aw-seg.part {
+    flex-grow: 12;
+  }
+  .aw-seg.pending,
+  .aw-seg.empty {
+    background: repeating-linear-gradient(45deg, #fafbfc 0 4px, #e6e9ee 4px 6px);
+    color: #626b78;
+  }
+  .aw-seg.pending {
+    flex-grow: 8;
+  }
+  .aw-seg.empty {
+    border-style: dashed;
+  }
+  .aw-diagram .aw-note,
+  .range-diagram .range-legend {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .range-diagram ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .range-diagram li {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    font-size: 11px;
+  }
+  .range-track {
+    position: relative;
+    height: 16px;
+    border-radius: 3px;
+    background: #fff;
+  }
+  .range-track i {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 3px;
+  }
+  .range-shown,
+  .range-key.shown {
+    background: #d5dae1;
+  }
+  .range-window,
+  .range-key.window {
+    background: #008c46;
+  }
+  .range-diagram .range-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .range-key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    border-radius: 2px;
+    vertical-align: -1px;
+  }
+  @media (max-width: 760px) {
+    .cnn-arch {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .cnn-arch li + li::before {
+      content: "↓";
+      top: -14px;
+      left: 50%;
+      line-height: 14px;
+      transform: translateX(-50%);
+    }
+  }
+  @media (max-width: 640px) {
+    .home-tickers {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 560px) {
+    .mt-lanes {
+      display: none;
+    }
+    .mt-flow {
+      background: #f5f6f8;
+    }
+    .mt-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mt-row > .mt-node {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .mt-row > .mt-aux {
+      order: 2;
+    }
+    .mt-row > .mt-aux::before {
+      content: "";
+      position: absolute;
+      top: -7px;
+      left: 50%;
+      border: 5px solid transparent;
+      border-top: 6px solid #7d8592;
+      border-bottom: 0;
+      transform: translateX(-50%);
+    }
+    .mt-arrow[data-dir] {
+      right: auto;
+      left: calc(50% - 1px);
+      width: 2px;
+      background: #7d8592;
+    }
+    .mt-arrow[data-dir]::before,
+    .mt-arrow[data-dir]::after {
+      content: none;
+    }
+    .aw-row,
+    .range-diagram li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+  }
+  /* 기준일(D0) 이후 20거래일: Top 5 비교의 토글, 차트 이후 구역 문구, Top 5 이후 흐름 비교 */
+  .comparison-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .after-toggle {
+    font-size: 11px;
+    padding: 5px 10px;
+    color: var(--muted);
+  }
+  .after-toggle[aria-pressed="true"] {
+    color: #191c21;
+    border-color: #b8c0cb;
+    background: #f5f7fa;
+  }
+  .chart svg text.after-label {
+    font-size: 11px;
+    fill: #6b7380;
+  }
+  .chart svg text.after-label,
+  .chart svg text.after-pending {
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+  .chart svg text.after-pending {
+    font-size: 12px;
+    fill: #7d8592;
+  }
+  .after-flows {
+    margin-top: 20px;
+    padding: 16px 18px;
+    background: #f8f9fb;
+    font-size: 12px;
+  }
+  .after-flows-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .after-flows-head h3 {
+    font-size: 14px;
+    margin: 0;
+  }
+  .after-flows-head small {
+    color: var(--muted);
+    font-weight: normal;
+    margin-left: 6px;
+  }
+  .after-flows-readout {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 24px;
+    margin-top: 8px;
+    color: #4b525c;
+  }
+  .after-flows-readout span,
+  .after-flows-legend button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .after-flows-readout i,
+  .after-flows-legend i {
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+    flex: none;
+  }
+  .after-flows-readout i.median {
+    background: repeating-linear-gradient(90deg, #5b6370 0 4px, transparent 4px 6px);
+  }
+  .after-flows svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 4px;
+    background: #fff;
+    border-radius: 6px;
+  }
+  .after-flows svg:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .after-flows svg text {
+    font: 11px Arial, sans-serif;
+    fill: #89909b;
+  }
+  .after-flows-legend {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .after-flows-legend button {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    text-align: left;
+    white-space: normal;
+  }
+  .after-flows-legend button[aria-pressed="false"] {
+    color: var(--muted);
+    background: #f3f4f6;
+  }
+  .after-flows-legend button[aria-pressed="false"] i {
+    opacity: 0.35;
+  }
+  .after-flows-legend button.selected {
+    border-color: #c8a5ee;
+  }
+  .after-flows-legend .date {
+    font-weight: bold;
+  }
+  .after-flows-legend em {
+    font-style: normal;
+    font-weight: bold;
+  }
+  .after-flows-note {
+    margin: 10px 0 0;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media (max-width: 760px) {
+    .after-flows {
+      padding: 12px;
+    }
+    .after-flows-legend button {
+      font-size: 11px;
+    }
+  }
+}
+
+/* 홈·이용 가이드·분석 방법 화면 전환(팀원 구현 1cdef71을 위아래 방향으로 바꿔 복구). 머리글·메뉴·바닥글은 그대로 두고
+   본문(main)만 움직인다: 이전 본문은 10px 위로 올라가며 사라지고, 새 본문은 16px 아래에서 올라오며 나타난다(좌우 이동 없음).
+   @scope (:root) 안에서는 html에 붙는 ::view-transition-* 가 맞지 않으므로 바깥에 둔다. */
+html:has(.portal-shell) {
+  view-transition-name: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   html:has(.guide-page) {
     scroll-behavior: smooth;
+  }
+
+  /* View Transition 미지원 브라우저: 새로 만든 본문이 아래에서 올라오며 나타난다. */
+  .portal-shell .page-enter {
+    animation: page-appear 380ms ease-out;
+  }
+
+  ::view-transition-old(.page-rise) {
+    animation: page-rise-out 240ms ease-in both;
+  }
+
+  ::view-transition-new(.page-rise) {
+    animation: page-appear 380ms ease-out both;
+  }
+}
+
+::view-transition-group(.page-rise) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.page-rise),
+  ::view-transition-new(.page-rise) {
+    animation: none;
+  }
+}
+
+@keyframes page-appear {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes page-rise-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
   }
 }

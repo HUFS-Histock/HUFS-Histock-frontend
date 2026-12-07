@@ -1,4 +1,7 @@
+import type { Instrument } from "../../lib/tickers";
+
 type Props = {
+  instrument: Instrument;
   displayDate: string | undefined;
   /** 가격·거래량 출처 문구(제공자·조정 방식·시세 최신일 또는 상태). */
   priceText: string;
@@ -8,6 +11,7 @@ type Props = {
 };
 
 export function PanelFooter({
+  instrument,
   displayDate,
   priceText,
   source,
@@ -15,7 +19,9 @@ export function PanelFooter({
 }: Props) {
   return (
     <footer>
-      <span>SPY · USD · 일별 데이터 · {displayDate ?? "—"} 기준</span>
+      <span data-testid="footer-instrument">
+        {instrument.ticker} · {instrument.currency} · 일별 데이터 · {displayDate ?? "—"} 기준
+      </span>
       <span data-testid="footer-sources">
         가격·거래량: {priceText} / 분석:{" "}
         {source === "snapshot" ? "저장본" : hasAnalysis ? "API" : "미제공"}

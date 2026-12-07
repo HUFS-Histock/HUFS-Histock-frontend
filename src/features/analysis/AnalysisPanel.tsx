@@ -24,11 +24,11 @@ export function AnalysisPanel({
 }: Props) {
   return (
     <>
-      <MarketState query={result.query} />
+      <MarketState query={result.query} harx={result.risk.harx_vol_index ?? null} />
       <IndicatorMetrics risk={result.risk} enabled={enabled} />
       <p className="footnote">
-        급락 확률은 보정에 한계가 있으며, 수익률 범위는 미래의 신뢰구간이나 보장
-        범위가 아닙니다.
+        급락 확률은 보정에 한계가 있으며, 수익률 범위는 과거 유사 사례의 실제
+        결과 분포로 미래 예측값이나 신뢰구간이 아닙니다.
       </p>
       <CasesTable
         result={result}

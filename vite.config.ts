@@ -33,5 +33,6 @@ export default defineConfig({
   build: { copyPublicDir: false },
   // xfwd: the backend's internal-license price guard reads X-Forwarded-For/Host to refuse requests that reach
   // this dev server from another machine (e.g. when started with --host). Requests from this computer stay allowed.
-  server: { proxy: { "/api": { target: "http://127.0.0.1:8080", xfwd: true } } },
+  // HISTOCK_API_TARGET: 8080을 다른 프로그램이 쓰고 있을 때 백엔드 주소(예: http://127.0.0.1:8180, 백엔드 scripts/local-stack.sh가 넘긴다).
+  server: { proxy: { "/api": { target: process.env.HISTOCK_API_TARGET || "http://127.0.0.1:8080", xfwd: true } } },
 });

@@ -107,7 +107,7 @@ export function IndicatorMetrics({ risk: r, enabled }: Props) {
           {q.p10 !== null && q.p50 !== null && q.p90 !== null && <div className="range-track">
             <i style={{ left: `${position}%` }} />
           </div>}
-          <p>이웃 {r.n_neighbors}개 · 이후 20거래일 분포</p>
+          <p>과거 사례 {r.n_neighbors}개 · 이후 20거래일 결과</p>
         </article>
       )}
     </div>

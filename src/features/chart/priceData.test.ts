@@ -13,7 +13,7 @@ function block(dates: string[]): Candle[] {
 const meta: PriceSeries = {
   symbol: "SPY", currency: "USD", interval: "1day", source: "synthetic", sourceName: "합성 테스트 데이터", adjustment: "split_dividend",
   adjustmentNote: "", dataDate: "2026-11-27", start: "2026-11-02", end: "2026-11-02", lookback: 0, fetchedAt: "2026-11-30T05:00:00Z",
-  stale: false, candles: block(["2026-11-02"]),
+  stale: false, licenseScope: null, candles: block(["2026-11-02"]),
 };
 
 test("request keys separate dates and lookbacks; the main request covers 120-day MA on a 120-day view", () => {
